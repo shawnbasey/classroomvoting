@@ -36,9 +36,13 @@ export function buildHostDom(rootEl) {
   ]);
 
   const instructorPinInput = el('input', { id: 'instructorPinInput', type: 'password', placeholder: 'Instructor PIN (min 4 chars)' });
-  const btnNewSession = el('button', { id: 'btnNewSession', className: 'btn btn-primary', type: 'button', text: '+ New Class Session' });
-  const resumeCodeInput = el('input', { id: 'resumeCodeInput', type: 'text', placeholder: 'Resume code (e.g. ABCD)' });
-  const btnLoadSession = el('button', { id: 'btnLoadSession', className: 'btn', type: 'button', text: 'Load' });
+  const btnUnlockPin = el('button', { id: 'btnUnlockPin', className: 'btn', type: 'button', text: 'Unlock My Rooms & Sets' });
+  const btnNewSession = el('button', { id: 'btnNewSession', className: 'btn btn-primary', type: 'button', text: '+ Start Fresh Class Room' });
+  const recentRoomsSelect = el('select', { id: 'recentRoomsSelect' }, [
+    el('option', { value: '', text: 'Unlock with PIN to see past rooms' })
+  ]);
+  const resumeCodeInput = el('input', { id: 'resumeCodeInput', type: 'text', placeholder: 'Room code (e.g. ABCD)' });
+  const btnLoadSession = el('button', { id: 'btnLoadSession', className: 'btn', type: 'button', text: 'Open Room' });
   const btnSignOut = el('button', { id: 'btnSignOut', className: 'btn btn-ghost', type: 'button', text: 'Sign Out' });
   const sessionError = el('p', { id: 'sessionError', className: 'error-text hidden' });
 
@@ -47,10 +51,40 @@ export function buildHostDom(rootEl) {
       el('strong', { text: 'Class Session' }),
       btnSignOut
     ]),
-    instructorPinInput,
-    el('div', { style: 'margin-top:8px;display:flex;gap:8px;' }, [btnNewSession]),
-    el('div', { style: 'margin-top:8px;display:flex;gap:6px;' }, [resumeCodeInput, btnLoadSession]),
+    el('div', { className: 'session-step' }, [
+      instructorPinInput,
+      el('div', { style: 'margin-top:6px;' }, [btnUnlockPin]),
+      el('p', { className: 'helper-caption', text: 'Enter your 4+ char PIN to access your saved question sets and past rooms on any computer.' })
+    ]),
+    el('div', { className: 'session-step' }, [
+      btnNewSession,
+      el('p', { className: 'helper-caption', text: "Creates a new 4-letter QR room with 0 students for today's class." })
+    ]),
+    el('div', { className: 'session-step' }, [
+      recentRoomsSelect,
+      el('div', { style: 'margin-top:6px;display:flex;gap:6px;' }, [resumeCodeInput, btnLoadSession])
+    ]),
     sessionError
+  ]);
+
+  const setTitleInput = el('input', { id: 'setTitleInput', type: 'text', placeholder: 'Set title, e.g. "Week 4 — AI Ethics"' });
+  const btnSaveSet = el('button', { id: 'btnSaveSet', className: 'btn', type: 'button', text: '💾 Save Current Queue as Set' });
+  const questionSetsSelect = el('select', { id: 'questionSetsSelect' }, [
+    el('option', { value: '', text: 'No saved sets unlocked yet' })
+  ]);
+  const btnLoadSet = el('button', { id: 'btnLoadSet', className: 'btn btn-primary', type: 'button', text: '📥 Load into Room' });
+  const btnDeleteSet = el('button', { id: 'btnDeleteSet', className: 'btn btn-danger', type: 'button', text: '🗑 Delete' });
+  const setsStatus = el('p', { id: 'setsStatus', className: 'muted-text' });
+
+  const setsCard = el('section', { className: 'card' }, [
+    el('strong', { text: 'Question Sets (Library)' }),
+    el('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:6px;' }, [
+      setTitleInput,
+      btnSaveSet,
+      questionSetsSelect,
+      el('div', { style: 'display:flex;gap:6px;' }, [btnLoadSet, btnDeleteSet])
+    ]),
+    setsStatus
   ]);
 
   const csvFileInput = el('input', { id: 'csvFileInput', type: 'file', accept: '.csv,text/csv' });
@@ -76,8 +110,19 @@ export function buildHostDom(rootEl) {
   const qYMax = el('input', { id: 'qYMax', type: 'text', value: DEFAULT_2D_LABELS.yMax, placeholder: 'Y Max' });
   const q2dFields = el('div', { id: 'q2dFields', style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;' }, [qXMin, qXMax, qYMin, qYMax]);
 
-  const qMcqOptions = el('textarea', { id: 'qMcqOptions', rows: 3, placeholder: 'One option per line (or | separated)' });
-  const qMcqFields = el('div', { id: 'qMcqFields', className: 'hidden', style: 'margin-top:6px;' }, [qMcqOptions]);
+  const qMcqOptions = el('textarea', {
+    id: 'qMcqOptions',
+    rows: 3,
+    placeholder: 'One option per line (prefix * for correct, or use dropdown)'
+  });
+  const qCorrectSelect = el('select', { id: 'qCorrectSelect' }, [
+    el('option', { value: '', text: 'Opinion Poll — No correct answer (Clusters)' })
+  ]);
+  const qMcqFields = el('div', { id: 'qMcqFields', className: 'hidden', style: 'margin-top:6px;' }, [
+    qMcqOptions,
+    el('label', { className: 'field-label', for: 'qCorrectSelect', text: 'Answer Mode / Correct Choice' }),
+    qCorrectSelect
+  ]);
 
   const btnSaveQueue = el('button', { id: 'btnSaveQueue', className: 'btn', type: 'button', text: 'Save to Queue' });
   const btnAddLaunch = el('button', { id: 'btnAddLaunch', className: 'btn btn-primary', type: 'button', text: 'Add & Launch' });
@@ -98,7 +143,7 @@ export function buildHostDom(rootEl) {
     el('div', { style: 'margin-top:8px;' }, [queueList])
   ]);
 
-  const sidebar = el('aside', { className: 'host-sidebar' }, [sessionCard, csvCard, addQuestionCard, queueCard]);
+  const sidebar = el('aside', { className: 'host-sidebar' }, [sessionCard, setsCard, csvCard, addQuestionCard, queueCard]);
 
   const stageQuestionPrompt = el('h2', { id: 'stageQuestionPrompt', style: 'margin:0;font-size:1.15rem;', text: 'Create or load a class session to begin.' });
   const btnModeCurrent = el('button', { id: 'btnModeCurrent', className: 'btn btn-primary', type: 'button', text: 'Current Q (X/Y)' });
@@ -112,10 +157,11 @@ export function buildHostDom(rootEl) {
   const qrRoomLabel = el('div', { id: 'qrRoomLabel', style: 'font-weight:700;font-size:0.95rem;' });
   const qrUrlLabel = el('div', { id: 'qrUrlLabel', style: 'font-size:0.7rem;color:#475569;word-break:break-all;max-width:170px;' });
   const qrFloating = el('div', { id: 'qrFloating', className: 'qr-floating hidden' }, [qrCanvas, qrRoomLabel, qrUrlLabel]);
+  const stageCanvasWrap = el('div', { className: 'stage-canvas-wrap' }, [mcqResultsContainer, clusterSvg, qrFloating]);
 
   const stage = el('main', { className: 'host-stage' }, [
     el('div', { className: 'stage-header' }, [stageQuestionPrompt, clusterModeToggle]),
-    el('div', { className: 'stage-canvas-wrap' }, [clusterSvg, mcqResultsContainer, qrFloating])
+    stageCanvasWrap
   ]);
 
   const body = el('div', { className: 'host-body' }, [sidebar, stage]);
@@ -131,7 +177,14 @@ export function buildHostDom(rootEl) {
       ]),
       el('table', { className: 'roster-table' }, [
         el('thead', {}, [
-          el('tr', {}, [el('th', { text: 'Student' }), el('th', { text: 'Joined' }), el('th', { text: 'Status' }), el('th', { text: 'Action' })])
+          el('tr', {}, [
+            el('th', { text: 'Rank' }),
+            el('th', { text: 'Student' }),
+            el('th', { text: 'Correct (Quiz)' }),
+            el('th', { text: 'Answered' }),
+            el('th', { text: 'Status' }),
+            el('th', { text: 'Action' })
+          ])
         ]),
         rosterTableBody
       ])
@@ -145,12 +198,13 @@ export function buildHostDom(rootEl) {
   return {
     hostRoomBadge, hostStatusBadge, hostCountBadge,
     btnLobby, btnOpenVoting, btnReveal, btnNextQ, btnToggleQr, btnRoster,
-    instructorPinInput, btnNewSession, resumeCodeInput, btnLoadSession, btnSignOut, sessionError,
+    instructorPinInput, btnUnlockPin, btnNewSession, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, sessionError,
+    setTitleInput, btnSaveSet, questionSetsSelect, btnLoadSet, btnDeleteSet, setsStatus,
     csvFileInput, btnImportCsv, btnDownloadTemplate, csvStatus,
-    qModeSelect, qPromptInput, qXMin, qXMax, qYMin, qYMax, q2dFields, qMcqOptions, qMcqFields,
+    qModeSelect, qPromptInput, qXMin, qXMax, qYMin, qYMax, q2dFields, qMcqOptions, qCorrectSelect, qMcqFields,
     btnSaveQueue, btnAddLaunch, qFormError, queueList,
     stageQuestionPrompt, clusterModeToggle, btnModeCurrent, btnModeEvolving,
-    clusterSvg, mcqResultsContainer, qrFloating, qrCanvas, qrRoomLabel, qrUrlLabel,
+    stageCanvasWrap, clusterSvg, mcqResultsContainer, qrFloating, qrCanvas, qrRoomLabel, qrUrlLabel,
     rosterModalBackdrop, btnCloseRoster, btnDownloadAttendance, rosterTableBody, stageTooltip
   };
 }

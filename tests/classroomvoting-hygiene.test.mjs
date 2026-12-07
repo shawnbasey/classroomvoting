@@ -75,3 +75,39 @@ test('supabase_setup.sql defines hardened tables, RLS policies, Realtime, and SE
   }
   assert.match(sql, /if v_participant\.kicked then return v_participant; end if;/i);
 });
+
+test('supabase_quiz_and_sets.sql isolates private tables and exposes hardened grading/set RPCs', () => {
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'supabase_quiz_and_sets.sql'), 'utf8');
+  for (const tbl of ['question_answers', 'question_sets']) {
+    assert.match(sql, new RegExp(`create table if not exists public\\.${tbl}\\b`, 'i'));
+    assert.match(sql, new RegExp(`alter table public\\.${tbl} enable row level security;`, 'i'));
+    assert.ok(!new RegExp(`create policy[\\s\\S]*on public\\.${tbl}\\b`, 'i').test(sql), `${tbl} must have zero RLS policies`);
+    assert.ok(!new RegExp(`supabase_realtime add table public\\.${tbl}\\b`, 'i').test(sql), `${tbl} must not be in Realtime`);
+  }
+  assert.ok(!/create policy\b/i.test(sql), 'supabase_quiz_and_sets.sql must define zero client RLS policies');
+  assert.ok(!/supabase_realtime/i.test(sql), 'supabase_quiz_and_sets.sql must not publish private tables to Realtime');
+
+  for (const fn of [
+    'save_graded_question',
+    'import_graded_questions_bulk',
+    'get_revealed_correct_index',
+    'get_host_correct_answers',
+    'attach_session_owner',
+    'list_owner_sessions',
+    'save_session_question_set',
+    'list_question_sets',
+    'load_question_set_into_session',
+    'delete_question_set'
+  ]) {
+    assert.match(sql, new RegExp(`create or replace function public\\.${fn}\\(`, 'i'));
+    assert.match(sql, new RegExp(`grant execute on function public\\.${fn}\\(.*\\) to anon, authenticated;`, 'i'));
+  }
+
+  const revealMatch = sql.match(/create or replace function public\.get_revealed_correct_index\([\s\S]*?\$\$;/i);
+  assert.ok(revealMatch, 'get_revealed_correct_index must exist');
+  assert.match(revealMatch[0], /s\.status\s*=\s*'REVEAL'/i);
+
+  const saveGradedMatch = sql.match(/create or replace function public\.save_graded_question\([\s\S]*?\$\$;/i);
+  assert.ok(saveGradedMatch, 'save_graded_question must exist');
+  assert.match(saveGradedMatch[0], /p_config\s*-\s*'correctIndex'\s*-\s*'correct_index'/i);
+});

@@ -8,7 +8,6 @@ create table if not exists public.sessions (
   current_question_id uuid,
   created_at timestamptz not null default now()
 );
-
 create table if not exists public.participants (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references public.sessions(id) on delete cascade,
@@ -17,14 +16,12 @@ create table if not exists public.participants (
   kicked boolean not null default false,
   created_at timestamptz not null default now()
 );
-
 create table if not exists public.participant_secrets (
   participant_id uuid primary key references public.participants(id) on delete cascade,
   session_id uuid not null references public.sessions(id) on delete cascade,
   client_token_hash text not null,
   unique (session_id, client_token_hash)
 );
-
 create table if not exists public.questions (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references public.sessions(id) on delete cascade,
@@ -34,12 +31,10 @@ create table if not exists public.questions (
   order_index integer not null default 0 check (order_index >= 0 and order_index <= 1000),
   created_at timestamptz not null default now()
 );
-
 do $$ begin
   alter table public.sessions add constraint sessions_current_question_fkey
     foreign key (current_question_id) references public.questions(id) on delete set null;
 exception when duplicate_object then null; end $$;
-
 create table if not exists public.votes (
   id uuid primary key default gen_random_uuid(),
   question_id uuid not null references public.questions(id) on delete cascade,
@@ -48,12 +43,10 @@ create table if not exists public.votes (
   updated_at timestamptz not null default now(),
   unique (question_id, participant_id)
 );
-
 create table if not exists public.session_secrets (
   session_id uuid primary key references public.sessions(id) on delete cascade,
   host_token_hash text not null
 );
-
 -- Realtime publication (public tables only; never session_secrets or participant_secrets)
 do $$ begin alter publication supabase_realtime add table public.sessions; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.participants; exception when duplicate_object then null; end $$;
@@ -116,7 +109,6 @@ begin
   insert into public.session_secrets (session_id, host_token_hash) values (v_s.id, encode(digest(v_tok, 'sha256'), 'hex'));
   return v_s;
 end; $$;
-
 create or replace function public.verify_host_session(p_room_code text, p_host_token text)
 returns public.sessions language plpgsql security definer set search_path = public, extensions as $$
 declare v_code text := upper(btrim(coalesce(p_room_code, ''))); v_tok text := btrim(coalesce(p_host_token, '')); v_s public.sessions;
@@ -129,7 +121,6 @@ begin
   if not found then raise exception 'Invalid instructor PIN or room code'; end if;
   return v_s;
 end; $$;
-
 create or replace function public.set_session_state(p_session_id uuid, p_host_token text, p_status text, p_current_question_id uuid default null)
 returns public.sessions language plpgsql security definer set search_path = public, extensions as $$
 declare v_s public.sessions;
@@ -142,7 +133,6 @@ begin
   update public.sessions set status = p_status, current_question_id = p_current_question_id where id = p_session_id returning * into v_s;
   return v_s;
 end; $$;
-
 create or replace function public.save_question(p_session_id uuid, p_host_token text, p_mode text, p_prompt text, p_config jsonb, p_launch_now boolean default false)
 returns public.questions language plpgsql security definer set search_path = public, extensions as $$
 declare v_prompt text := btrim(coalesce(p_prompt, '')); v_order integer; v_q public.questions;

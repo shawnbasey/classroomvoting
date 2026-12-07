@@ -1,5 +1,6 @@
 /** Bounded RFC 4180 question CSV parser and formula-safe attendance CSV exporter. */
 import { CSV_HEADERS, DEFAULT_2D_LABELS } from './constants.mjs';
+import { computeRosterScores } from './scoring.mjs';
 
 export const MAX_CSV_BYTES = 65536;
 export const MAX_CSV_ROWS = 200;
@@ -76,9 +77,26 @@ function parseRfc4180Rows(text) {
   return { rows };
 }
 
-function validateQuestionRow(cells, rowNum) {
-  if (cells.length !== 7) {
-    return { error: `Row ${rowNum}: expected 7 columns, got ${cells.length}` };
+function resolveCorrectOption(rawVal, options, rowNum) {
+  if (!rawVal) return { index: null };
+  if (/^[A-Za-z]$/.test(rawVal)) {
+    const idx = rawVal.toUpperCase().charCodeAt(0) - 65;
+    if (idx >= 0 && idx < options.length) return { index: idx };
+    return { error: `Row ${rowNum}: correct_option "${rawVal}" is out of range for ${options.length} options` };
+  }
+  if (/^\d+$/.test(rawVal)) {
+    const num = Number(rawVal);
+    if (num >= 1 && num <= options.length) return { index: num - 1 };
+    return { error: `Row ${rowNum}: correct_option "${rawVal}" is out of range (expected 1..${options.length})` };
+  }
+  const exactIdx = options.indexOf(rawVal);
+  if (exactIdx !== -1) return { index: exactIdx };
+  return { error: `Row ${rowNum}: correct_option "${rawVal}" did not match any MCQ option` };
+}
+
+function validateQuestionRow(cells, rowNum, expectedCols) {
+  if (cells.length !== expectedCols) {
+    return { error: `Row ${rowNum}: expected ${expectedCols} columns, got ${cells.length}` };
   }
   const mode = cells[0].toLowerCase();
   const prompt = cells[1];
@@ -89,16 +107,16 @@ function validateQuestionRow(cells, rowNum) {
     return { error: `Row ${rowNum}: prompt cannot be empty` };
   }
 
+  const correctCell = expectedCols === 8 ? cells[7] : '';
   if (mode === '2d') {
+    if (correctCell) return { error: `Row ${rowNum}: 2D questions cannot have a correct_option` };
     return {
       question: {
         mode: '2d',
         prompt,
         config: {
-          xMin: cells[2] || DEFAULT_2D_LABELS.xMin,
-          xMax: cells[3] || DEFAULT_2D_LABELS.xMax,
-          yMin: cells[4] || DEFAULT_2D_LABELS.yMin,
-          yMax: cells[5] || DEFAULT_2D_LABELS.yMax
+          xMin: cells[2] || DEFAULT_2D_LABELS.xMin, xMax: cells[3] || DEFAULT_2D_LABELS.xMax,
+          yMin: cells[4] || DEFAULT_2D_LABELS.yMin, yMax: cells[5] || DEFAULT_2D_LABELS.yMax
         }
       }
     };
@@ -106,11 +124,28 @@ function validateQuestionRow(cells, rowNum) {
 
   const rawOptions = cells[6];
   const sep = rawOptions.includes('|') ? '|' : ';';
-  const options = rawOptions.split(sep).map((s) => s.trim()).filter(Boolean);
-  if (options.length < 2) {
-    return { error: `Row ${rowNum}: MCQ requires at least 2 options` };
+  const rawParts = rawOptions.split(sep).map((s) => s.trim()).filter(Boolean);
+  let starIndex = null;
+  const options = [];
+  for (const part of rawParts) {
+    if (!part.startsWith('*')) { options.push(part); continue; }
+    if (starIndex !== null) return { error: `Row ${rowNum}: multiple MCQ options marked with *` };
+    const cleanOpt = part.slice(1).trim();
+    if (!cleanOpt) return { error: `Row ${rowNum}: empty MCQ option after *` };
+    starIndex = options.length;
+    options.push(cleanOpt);
   }
-  return { question: { mode: 'mcq', prompt, config: { options } } };
+  if (options.length < 2) return { error: `Row ${rowNum}: MCQ requires at least 2 options` };
+
+  const colRes = resolveCorrectOption(correctCell, options, rowNum);
+  if (colRes.error) return { error: colRes.error };
+  if (starIndex !== null && colRes.index !== null && starIndex !== colRes.index) {
+    return { error: `Row ${rowNum}: * option conflicts with correct_option column` };
+  }
+  const correctIndex = colRes.index !== null ? colRes.index : starIndex;
+  return correctIndex !== null
+    ? { question: { mode: 'mcq', prompt, config: { options, isGraded: true }, correctIndex } }
+    : { question: { mode: 'mcq', prompt, config: { options } } };
 }
 
 export function parseQuestionsCsv(rawText) {
@@ -134,10 +169,13 @@ export function parseQuestionsCsv(rawText) {
   }
 
   const header = nonEmptyRows[0].map((h) => h.trim().toLowerCase());
-  const headerMatches = header.length === CSV_HEADERS.length
+  const expected8 = [...CSV_HEADERS, 'correct_option'];
+  const matches7 = header.length === CSV_HEADERS.length
     && CSV_HEADERS.every((expected, idx) => header[idx] === expected);
-  if (!headerMatches) {
-    return { ok: false, errors: [`Invalid CSV header; expected ${CSV_HEADERS.join(',')}`] };
+  const matches8 = header.length === expected8.length
+    && expected8.every((expected, idx) => header[idx] === expected);
+  if (!matches7 && !matches8) {
+    return { ok: false, errors: [`Invalid CSV header; expected ${CSV_HEADERS.join(',')} (or with correct_option)`] };
   }
 
   const dataRows = nonEmptyRows.slice(1);
@@ -152,7 +190,7 @@ export function parseQuestionsCsv(rawText) {
   const errors = [];
   for (let i = 0; i < dataRows.length; i += 1) {
     const cells = dataRows[i].map((c) => c.trim());
-    const result = validateQuestionRow(cells, i + 2);
+    const result = validateQuestionRow(cells, i + 2, header.length);
     if (result.error) {
       errors.push(result.error);
     } else {
@@ -163,47 +201,23 @@ export function parseQuestionsCsv(rawText) {
   return errors.length > 0 ? { ok: false, errors } : { ok: true, questions };
 }
 
-export function formatAttendanceCsv({ participants = [], questions = [], votes = [] }) {
+export function formatAttendanceCsv({ participants = [], questions = [], votes = [], correctAnswersMap = new Map() }) {
   const sortedQuestions = [...questions].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
-  const voteLookup = new Map();
-  for (const v of votes) {
-    voteLookup.set(`${v.participant_id}:${v.question_id}`, v);
-  }
-
+  const scored = computeRosterScores({ participants, questions: sortedQuestions, votes, correctAnswersMap });
   const headers = [
-    'Name',
-    'Avatar',
-    'Joined At',
-    'Questions Answered',
-    'Total Questions',
+    'Rank', 'Name', 'Avatar', 'Correct Answers', 'Graded Questions',
+    'Questions Answered', 'Total Questions', 'Joined At',
     ...sortedQuestions.map((q, idx) => `Q${idx + 1}: ${q.prompt}`)
   ];
-
   const lines = [headers.map(encodeCsvField).join(',')];
-  for (const p of participants) {
-    let answered = 0;
-    const qCells = sortedQuestions.map((q) => {
-      const vote = voteLookup.get(`${p.id}:${q.id}`);
-      if (!vote || !vote.payload) return '';
-      answered += 1;
-      if (q.mode === '2d') {
-        const x = Number(vote.payload.x ?? 0);
-        const y = Number(vote.payload.y ?? 0);
-        return `(X: ${x}, Y: ${y})`;
-      }
-      return vote.payload.choiceLabel ?? '';
-    });
-
+  for (const entry of scored) {
     const row = [
-      p.name ?? '',
-      p.avatar ?? '',
-      p.created_at ?? '',
-      String(answered),
-      String(sortedQuestions.length),
-      ...qCells
+      String(entry.rank), entry.participant.name ?? '', entry.participant.avatar ?? '',
+      String(entry.correctCount), String(entry.gradedQuestionsCount),
+      String(entry.answeredCount), String(entry.totalQuestions),
+      entry.participant.created_at ?? '', ...entry.perQuestion
     ];
     lines.push(row.map(encodeCsvField).join(','));
   }
-
   return lines.join('\r\n');
 }

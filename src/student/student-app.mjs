@@ -60,6 +60,23 @@ export async function initStudentApp({ createSupabaseClient, rootEl } = {}) {
     if (state.session.status === 'REVEAL') {
       showOnly(panels, dom.stateReveal);
       dom.revealPrompt.textContent = state.question.prompt;
+      if (state.question.mode === 'mcq' && state.question.config?.isGraded) {
+        const { data: revealedIdx } = await sb.rpc('get_revealed_correct_index', { p_question_id: state.question.id });
+        const correctIdx = typeof revealedIdx === 'number' ? revealedIdx : null;
+        if (typeof correctIdx === 'number') {
+          const options = Array.isArray(state.question.config?.options) ? state.question.config.options : [];
+          const correctLabel = options[correctIdx];
+          if (state.myVote?.payload?.choiceIndex === correctIdx) {
+            dom.revealSummary.textContent = `✓ Correct! You voted: ${state.myVote.payload.choiceLabel}`;
+          } else if (state.myVote?.payload) {
+            const fallbackLabel = `Option ${String.fromCharCode(65 + correctIdx)}`;
+            dom.revealSummary.textContent = `✗ Incorrect — Correct answer: ${correctLabel || fallbackLabel} (You voted: ${state.myVote.payload.choiceLabel})`;
+          } else {
+            dom.revealSummary.textContent = `You did not submit an answer. Correct answer: ${correctLabel || ''}`;
+          }
+          return;
+        }
+      }
       if (!state.myVote?.payload) dom.revealSummary.textContent = 'You did not submit an answer for this question.';
       else if (state.question.mode === '2d') dom.revealSummary.textContent = `Your position: (X: ${state.myVote.payload.x}, Y: ${state.myVote.payload.y})`;
       else dom.revealSummary.textContent = `Your choice: ${state.myVote.payload.choiceLabel}`;

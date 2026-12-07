@@ -1,6 +1,10 @@
-/** D3 force-directed SVG cluster stage for Lobby, Voting, and 2D Reveal modes. */
+/** D3 force-directed SVG cluster stage for Lobby, Voting, 2D Reveal, and Opinion MCQ Reveal modes. */
 import { DEFAULT_2D_LABELS } from '../shared/constants.mjs';
-import { computeCurrentTargets, computeEvolvingSegments } from '../shared/clustering.mjs';
+import {
+  computeCurrentTargets,
+  computeEvolvingSegments,
+  computeOpinionMcqCluster
+} from '../shared/clustering.mjs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -65,11 +69,32 @@ export function createStageRenderer({
     );
   }
 
-  function render({ status, question, questions2d, participants, qVotes, allVotes, clusterMode }) {
+  function drawOpinionColumns(layer, columns, width, height, padding) {
+    const count = Math.max(1, columns.length);
+    const colW = (width - padding * 2) / count;
+    for (let i = 1; i < count; i += 1) {
+      const x = padding + colW * i;
+      layer.appendChild(svgEl('line', {
+        x1: x, y1: 12, x2: x, y2: height - 12,
+        stroke: '#334155', 'stroke-width': 1.5, 'stroke-dasharray': '5 5'
+      }));
+    }
+    for (let i = 0; i < count; i += 1) {
+      const letter = columns[i]?.letter || String.fromCharCode(65 + i);
+      layer.appendChild(svgEl('text', {
+        x: padding + colW * (i + 0.5), y: 26,
+        fill: '#64748b', 'font-size': 16, 'font-weight': 700, 'text-anchor': 'middle', opacity: 0.65
+      }, letter));
+    }
+  }
+
+  function render({ status, question, questions2d, opinionQuestions, participants, qVotes, allVotes, clusterMode }) {
     stop();
+    const isOpinionMcq = status === 'REVEAL' && question?.mode === 'mcq' && !question?.config?.isGraded;
     const rect = svg.getBoundingClientRect();
     const width = Math.max(480, Math.round(rect.width || 800));
-    const height = Math.max(340, Math.round(rect.height || 520));
+    const minH = isOpinionMcq ? 220 : 340;
+    const height = Math.max(minH, Math.round(rect.height || (isOpinionMcq ? 340 : 520)));
     const padding = 64;
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.replaceChildren();
@@ -94,23 +119,27 @@ export function createStageRenderer({
       nodes = active.map((p) => {
         const voted = votedIds.has(p.id);
         return {
-          id: p.id,
-          participant: p,
-          voted,
-          tx: voted ? width * 0.68 : width * 0.32,
-          ty: height / 2,
+          id: p.id, participant: p, voted,
+          tx: voted ? width * 0.68 : width * 0.32, ty: height / 2,
           color: voted ? '#34d399' : '#64748b'
         };
       });
     } else if (status === 'REVEAL' && question?.mode === '2d') {
       drawAxes(bgLayer, width, height, question.config, padding);
       if (clusterMode === 'evolving') {
-        const seg = computeEvolvingSegments(active, questions2d, allVotes, width, height, padding);
+        const seg = computeEvolvingSegments(active, opinionQuestions || questions2d, allVotes, width, height, padding);
         nodes = seg.nodes;
         links = seg.links;
       } else {
         nodes = computeCurrentTargets(active, qVotes, width, height, padding);
       }
+    } else if (isOpinionMcq) {
+      const mcqPad = 48;
+      const res = computeOpinionMcqCluster(active, question, opinionQuestions || [], allVotes, width, height, mcqPad);
+      const cols = res.columns || question.config?.options || [];
+      drawOpinionColumns(bgLayer, cols, width, height, mcqPad);
+      nodes = res.nodes || [];
+      links = res.links || [];
     }
 
     for (const n of nodes) {
@@ -136,6 +165,7 @@ export function createStageRenderer({
         let tip = `${n.participant.avatar} ${n.participant.name}`;
         if (typeof n.gridX === 'number') tip += ` — (X: ${n.gridX}, Y: ${n.gridY})`;
         else if (typeof n.avgX === 'number') tip += ` — Avg (${n.avgX}, ${n.avgY}) across ${n.answeredCount} Qs`;
+        else if (n.choiceLabel) tip += ` — ${n.choiceLabel}`;
         showTooltip(e, tip);
       });
       g.addEventListener('mousemove', (e) => showTooltip(e, tooltipEl.textContent));
@@ -146,12 +176,13 @@ export function createStageRenderer({
       return { n, g };
     });
 
-    const xStrength = status === 'LOBBY' ? 0.06 : 0.25;
-    const yStrength = status === 'LOBBY' ? 0.06 : 0.25;
+    const xStrength = isOpinionMcq ? 0.32 : (status === 'LOBBY' ? 0.06 : 0.25);
+    const yStrength = isOpinionMcq ? 0.18 : (status === 'LOBBY' ? 0.06 : 0.25);
+    const collideR = isOpinionMcq ? 27 : 28;
     sim = forceSimulation(nodes)
       .force('x', forceX((d) => d.tx).strength(xStrength))
       .force('y', forceY((d) => d.ty).strength(yStrength))
-      .force('collide', forceCollide(28));
+      .force('collide', forceCollide(collideR));
 
     if (links.length > 0 && forceLink) {
       sim.force('link', forceLink(links).id((d) => d.id).distance((l) => l.distance).strength((l) => l.strength));

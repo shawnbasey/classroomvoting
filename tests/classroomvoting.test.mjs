@@ -2,32 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { AVATARS, CSV_TEMPLATE, DEFAULT_2D_LABELS, ROOM_ALPHABET, ROOM_CODE_RE } from '../src/shared/constants.mjs';
+import { MAX_CSV_BYTES, MAX_CSV_ROWS, formatAttendanceCsv, parseQuestionsCsv, sanitizeCsvCell } from '../src/shared/csv.mjs';
 import {
-  AVATARS,
-  CSV_TEMPLATE,
-  DEFAULT_2D_LABELS,
-  ROOM_ALPHABET,
-  ROOM_CODE_RE
-} from '../src/shared/constants.mjs';
-import {
-  MAX_CSV_BYTES,
-  MAX_CSV_ROWS,
-  formatAttendanceCsv,
-  parseQuestionsCsv,
-  sanitizeCsvCell
-} from '../src/shared/csv.mjs';
-import {
-  computeCurrentTargets,
-  computeEvolvingSegments,
-  gridXYToPercent,
-  pointerToGridXY,
-  quadrantColor
+  computeCurrentTargets, computeCumulativeSimilarityLinks, computeEvolvingSegments,
+  computeOpinionMcqCluster, gridXYToPercent, pointerToGridXY, quadrantColor
 } from '../src/shared/clustering.mjs';
-import {
-  deriveHostToken,
-  generateRoomCode,
-  isValidRoomCode
-} from '../src/shared/crypto.mjs';
+import { deriveHostToken, deriveOwnerPinHash, generateRoomCode, isValidRoomCode } from '../src/shared/crypto.mjs';
+import { computeRosterScores } from '../src/shared/scoring.mjs';
 import { loadClassroomConfig } from '../src/shared/config-loader.mjs';
 
 test('constants define 24 unique avatars and unambiguous 32-char room alphabet', () => {
@@ -106,8 +88,8 @@ test('sanitizeCsvCell and formatAttendanceCsv neutralize formula injection and f
 
   const lines = csv.split('\r\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^Name,Avatar,Joined At,Questions Answered,Total Questions,Q1: Axis Q,Q2: Pick Q$/);
-  assert.ok(lines[1].startsWith("'=CMD(),🦊,2026-01-01T00:00:00Z,2,2,\"(X: -40, Y: 20)\",'+OptionA"));
+  assert.match(lines[0], /^Rank,Name,Avatar,Correct Answers,Graded Questions,Questions Answered,Total Questions,Joined At,Q1: Axis Q,Q2: Pick Q$/);
+  assert.ok(lines[1].startsWith("1,'=CMD(),🦊,0,0,2,2,2026-01-01T00:00:00Z,\"(X: -40, Y: 20)\",'+OptionA"));
 });
 
 test('clustering helpers map coordinates, colors, current targets, and evolving segments', () => {
@@ -168,6 +150,13 @@ test('crypto helpers generate valid room codes and deterministic SHA-256 host to
   assert.match(t1, /^[0-9a-f]{64}$/);
   assert.equal(t1, t2);
   assert.notEqual(t1, t3);
+
+  const o1 = await deriveOwnerPinHash(' 1234 ');
+  const o2 = await deriveOwnerPinHash('1234');
+  const o3 = await deriveOwnerPinHash('9999');
+  assert.match(o1, /^[0-9a-f]{64}$/);
+  assert.equal(o1, o2);
+  assert.notEqual(o1, o3);
 });
 
 test('loadClassroomConfig prefers APP_CONFIG and falls back to same-origin API', async () => {
@@ -225,4 +214,82 @@ test('SQL isolates participant_secrets, validates question config/bounds, and de
   const studentApp = fs.readFileSync(path.join(root, 'src', 'student', 'student-app.mjs'), 'utf8');
   assert.match(studentApp, /get_my_participant/);
   assert.ok(!/\.eq\(['"]client_token['"]/.test(studentApp));
+});
+
+test('parseQuestionsCsv supports * prefix, 8-column correct_option, and rejects invalid grading specs', () => {
+  const starCsv = 'mode,prompt,x_min,x_max,y_min,y_max,options\nmcq,"Capital?",,,,,London|*Paris|Berlin\n';
+  const r1 = parseQuestionsCsv(starCsv);
+  assert.equal(r1.ok, true);
+  assert.deepEqual(r1.questions[0].config, { options: ['London', 'Paris', 'Berlin'], isGraded: true });
+  assert.equal(r1.questions[0].correctIndex, 1);
+
+  const h8 = 'mode,prompt,x_min,x_max,y_min,y_max,options,correct_option\n';
+  const r2 = parseQuestionsCsv(`${h8}mcq,"Q1",,,,,Alpha|Beta|Gamma,A\nmcq,"Q2",,,,,Alpha|Beta|Gamma,2\n`
+    + 'mcq,"Q3",,,,,Alpha|Beta|Gamma,Gamma\nmcq,"Q4",,,,,Alpha|Beta|Gamma,\n2d,"Q5",Low,High,Min,Max,,\n');
+  assert.equal(r2.ok, true);
+  assert.deepEqual(r2.questions.map((q) => q.correctIndex), [0, 1, 2, undefined, undefined]);
+  assert.equal(r2.questions[3].config.isGraded, undefined);
+  assert.equal(r2.questions[4].mode, '2d');
+
+  for (const bad of [
+    `${h8}mcq,Q,,,,,*A|*B,`, `${h8}mcq,Q,,,,,A|B,C`, `${h8}mcq,Q,,,,,A|B,3`,
+    `${h8}mcq,Q,,,,,A|B,Nope`, `${h8}2d,Q,,,,, ,A`, `${h8}mcq,Q,,,,,*A|B,B`
+  ]) assert.equal(parseQuestionsCsv(bad).ok, false);
+});
+
+test('opinion MCQ clustering and cumulative similarity ignore graded MCQs and mix 2D + ungraded MCQ', () => {
+  const parts = [{ id: 'p1', name: 'Alice', kicked: false }, { id: 'p2', name: 'Bob', kicked: false }, { id: 'p3', name: 'Cara', kicked: false }, { id: 'p4', name: 'Out', kicked: true }];
+  const qs = [
+    { id: 'q2d', mode: '2d', config: {} },
+    { id: 'qMcq', mode: 'mcq', config: { options: ['Yes', 'No', 'Maybe'] } },
+    { id: 'qGraded', mode: 'mcq', config: { options: ['Right', 'Wrong'], isGraded: true } }
+  ];
+  const votes = [
+    { question_id: 'q2d', participant_id: 'p1', payload: { x: 10, y: 10 } },
+    { question_id: 'q2d', participant_id: 'p2', payload: { x: 10, y: 10 } },
+    { question_id: 'qMcq', participant_id: 'p1', payload: { choiceIndex: 0 } },
+    { question_id: 'qMcq', participant_id: 'p2', payload: { choiceIndex: 0 } },
+    { question_id: 'qGraded', participant_id: 'p1', payload: { choiceIndex: 0 } },
+    { question_id: 'qGraded', participant_id: 'p2', payload: { choiceIndex: 1 } }
+  ];
+  const links = computeCumulativeSimilarityLinks(parts.filter((p) => !p.kicked), qs, votes);
+  assert.equal(links.length, 1);
+  assert.equal(links[0].shared, 2);
+  assert.equal(links[0].similarity, 1);
+
+  const cluster = computeOpinionMcqCluster(parts, qs[1], qs, votes, 900, 500);
+  assert.equal(cluster.totalVotes, 2);
+  assert.equal(cluster.columns[0].count, 2);
+  assert.equal(cluster.columns[0].pct, 100);
+  assert.equal(cluster.columns[0].letter, 'A');
+  assert.equal(cluster.nodes.length, 3);
+  assert.equal(cluster.nodes.find((n) => n.id === 'p3').voted, false);
+  assert.equal(cluster.links.length, 1);
+
+  const segMcqOnly = computeEvolvingSegments(parts, [qs[1]], votes, 800, 600);
+  assert.equal(segMcqOnly.nodes[0].avgX, null);
+  assert.equal(segMcqOnly.nodes[0].tx, 400);
+  assert.equal(segMcqOnly.links.length, 1);
+  assert.equal(segMcqOnly.links[0].distance, 48);
+});
+
+test('computeRosterScores ranks by correctCount, answeredCount, then name and sanitizes CSV cells', () => {
+  const qs = [
+    { id: 'q1', mode: 'mcq', prompt: 'G1', order_index: 0, config: { options: ['A', 'B'], isGraded: true } },
+    { id: 'q2', mode: '2d', prompt: 'Op', order_index: 1, config: {} }
+  ];
+  const parts = [{ id: 'p1', name: 'Zoe', avatar: '🦊', created_at: 't1' }, { id: 'p2', name: '=Amy', avatar: '🐼', created_at: 't2' }, { id: 'p3', name: 'Ben', avatar: '🦉', created_at: 't3' }];
+  const votes = [
+    { participant_id: 'p1', question_id: 'q1', payload: { choiceIndex: 1, choiceLabel: 'B' } },
+    { participant_id: 'p1', question_id: 'q2', payload: { x: 5, y: 5 } },
+    { participant_id: 'p2', question_id: 'q1', payload: { choiceIndex: 0, choiceLabel: '=A' } },
+    { participant_id: 'p3', question_id: 'q1', payload: { choiceIndex: 0, choiceLabel: '=A' } },
+    { participant_id: 'p3', question_id: 'q2', payload: { x: 1, y: 2 } }
+  ];
+  const scored = computeRosterScores({ participants: parts, questions: qs, votes, correctAnswersMap: { q1: 0 } });
+  assert.deepEqual(scored.map((r) => [r.rank, r.participant.id, r.correctCount, r.answeredCount]), [[1, 'p3', 1, 2], [2, 'p2', 1, 1], [3, 'p1', 0, 2]]);
+  assert.equal(scored[0].perQuestion[0], '✓ =A');
+  assert.equal(scored[2].perQuestion[0], '✗ B');
+  const csv = formatAttendanceCsv({ participants: parts, questions: qs, votes, correctAnswersMap: new Map([['q1', 0]]) });
+  assert.ok(csv.includes("2,'=Amy,🐼,1,1,1,2,t2,✓ =A,"));
 });

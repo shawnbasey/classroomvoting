@@ -20,13 +20,21 @@ export function generateRoomCode(len = 4) {
   return out;
 }
 
-export async function deriveHostToken(roomCode, instructorPin) {
-  const code = normalizeRoomCode(roomCode);
-  const pin = String(instructorPin ?? '').trim();
-  const payload = `classpulse-host-v1|${code}|${pin}`;
+async function sha256Hex(payload) {
   const encoded = new TextEncoder().encode(payload);
   const digest = await crypto.subtle.digest('SHA-256', encoded);
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+export async function deriveHostToken(roomCode, instructorPin) {
+  const code = normalizeRoomCode(roomCode);
+  const pin = String(instructorPin ?? '').trim();
+  return sha256Hex(`classpulse-host-v1|${code}|${pin}`);
+}
+
+export async function deriveOwnerPinHash(instructorPin) {
+  const pin = String(instructorPin ?? '').trim();
+  return sha256Hex(`classpulse-owner-pin-v1|${pin}`);
 }

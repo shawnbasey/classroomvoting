@@ -1,4 +1,4 @@
-/** Host console runtime: session PIN auth, CSV queue import, and live stage orchestration. */
+/** Host console runtime: session PIN auth, saved sets, CSV queue import, and live stage orchestration. */
 import { CSV_TEMPLATE, DEFAULT_2D_LABELS } from '../shared/constants.mjs';
 import { formatAttendanceCsv, parseQuestionsCsv } from '../shared/csv.mjs';
 import { loadClassroomConfig } from '../shared/config-loader.mjs';
@@ -6,8 +6,10 @@ import { deriveHostToken, generateRoomCode, isValidRoomCode, normalizeRoomCode }
 import { buildHostDom } from './host-dom.mjs';
 import {
   buildQuestionConfig, downloadTextFile, renderMcqResults,
-  renderRosterModal, setHostMsg
+  renderRosterModal, setHostMsg, syncCorrectSelectOptions
 } from './host-mcq-roster.mjs';
+import { attachQrDrag } from './host-qr-drag.mjs';
+import { createSetsController } from './host-sets.mjs';
 import { createStageRenderer } from './host-stage-d3.mjs';
 
 const PIN_KEY = 'classpulse_instructor_pin';
@@ -23,13 +25,12 @@ export async function initHostApp({
 
   const savedPin = sessionStorage.getItem(PIN_KEY) || '';
   if (savedPin) dom.instructorPinInput.value = savedPin;
-  dom.instructorPinInput.addEventListener('input', () => {
-    sessionStorage.setItem(PIN_KEY, dom.instructorPinInput.value.trim());
-  });
+  dom.instructorPinInput.addEventListener('input', () => sessionStorage.setItem(PIN_KEY, dom.instructorPinInput.value.trim()));
+  attachQrDrag(dom.qrFloating, dom.stageCanvasWrap);
 
   const state = {
     session: null, hostToken: '', participants: [], questions: [], votes: [],
-    clusterMode: 'current', qrVisible: true, channel: null
+    correctAnswersMap: new Map(), clusterMode: 'current', qrVisible: true, channel: null
   };
 
   async function kickParticipant(p) {
@@ -43,9 +44,16 @@ export async function initHostApp({
 
   const stageRenderer = createStageRenderer({
     svgEl: dom.clusterSvg, tooltipEl: dom.stageTooltip,
-    forceSimulation, forceX, forceY, forceCollide, forceLink,
-    onKickParticipant: kickParticipant
+    forceSimulation, forceX, forceY, forceCollide, forceLink, onKickParticipant: kickParticipant
   });
+
+  function renderRoster() {
+    renderRosterModal({
+      tbodyEl: dom.rosterTableBody, participants: state.participants,
+      questions: state.questions, votes: state.votes,
+      correctAnswersMap: state.correctAnswersMap, onKick: kickParticipant
+    });
+  }
 
   function renderQueue() {
     dom.queueList.replaceChildren();
@@ -53,7 +61,8 @@ export async function initHostApp({
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `queue-item${state.session?.current_question_id === q.id ? ' active' : ''}`;
-      btn.textContent = `[${q.mode.toUpperCase()}] ${q.prompt}`;
+      const quizTag = (q.config?.isGraded || state.correctAnswersMap.has(q.id)) ? ' QUIZ' : '';
+      btn.textContent = `[${q.mode.toUpperCase()}${quizTag}] ${q.prompt}`;
       btn.addEventListener('click', () => updateSessionState('VOTING', q.id));
       dom.queueList.appendChild(btn);
     }
@@ -69,23 +78,30 @@ export async function initHostApp({
     dom.hostCountBadge.textContent = `${activeCount} joined`;
     dom.stageQuestionPrompt.textContent = curQ ? curQ.prompt : 'Lobby — share the room code or QR to join';
 
-    const showMcq = curQ?.mode === 'mcq' && (state.session.status === 'VOTING' || state.session.status === 'REVEAL');
-    const show2dToggle = curQ?.mode === '2d' && state.session.status === 'REVEAL';
-    dom.clusterModeToggle.classList.toggle('hidden', !show2dToggle);
+    const status = state.session.status;
+    const isGraded = Boolean(curQ?.config?.isGraded) || (curQ ? state.correctAnswersMap.has(curQ.id) : false);
+    const showMcq = curQ?.mode === 'mcq' && (status === 'VOTING' || status === 'REVEAL');
+    const showStageSvg = !(curQ?.mode === 'mcq' && (status === 'VOTING' || (status === 'REVEAL' && isGraded)));
+    dom.clusterModeToggle.classList.toggle('hidden', !(curQ?.mode === '2d' && status === 'REVEAL'));
     dom.btnModeCurrent.className = `btn${state.clusterMode === 'current' ? ' btn-primary' : ''}`;
     dom.btnModeEvolving.className = `btn${state.clusterMode === 'evolving' ? ' btn-primary' : ''}`;
-
-    dom.clusterSvg.classList.toggle('hidden', showMcq);
+    dom.clusterSvg.classList.toggle('hidden', !showStageSvg);
     dom.mcqResultsContainer.classList.toggle('hidden', !showMcq);
+
     if (showMcq) {
-      stageRenderer.stop();
-      renderMcqResults(dom.mcqResultsContainer, curQ, state.participants, qVotes, state.session.status === 'REVEAL');
-    } else {
+      const correctIndex = curQ ? (state.correctAnswersMap.get(curQ.id) ?? null) : null;
+      renderMcqResults(dom.mcqResultsContainer, curQ, state.participants, qVotes, status === 'REVEAL', correctIndex);
+    }
+    if (showStageSvg) {
+      const maxOrder = curQ?.order_index ?? Infinity;
+      const opinionQuestions = state.questions.filter((q) => (q.order_index ?? 0) <= maxOrder
+        && (q.mode === '2d' || (q.mode === 'mcq' && !q.config?.isGraded && !state.correctAnswersMap.has(q.id))));
       stageRenderer.render({
-        status: state.session.status, question: curQ,
-        questions2d: state.questions.filter((q) => q.mode === '2d'),
-        participants: state.participants, qVotes, allVotes: state.votes, clusterMode: state.clusterMode
+        status, question: curQ, questions2d: state.questions.filter((q) => q.mode === '2d'),
+        opinionQuestions, participants: state.participants, qVotes, allVotes: state.votes, clusterMode: state.clusterMode
       });
+    } else {
+      stageRenderer.stop();
     }
 
     const joinUrl = `${joinBaseUrl || `${window.location.origin}/classroom/voting`}?room=${state.session.room_code}`;
@@ -93,20 +109,23 @@ export async function initHostApp({
     dom.qrUrlLabel.textContent = joinUrl;
     dom.qrFloating.classList.toggle('hidden', !state.qrVisible);
     if (state.qrVisible && renderQrToCanvas) renderQrToCanvas(dom.qrCanvas, joinUrl, { width: 150, margin: 1 });
-    if (!dom.rosterModalBackdrop.classList.contains('hidden')) {
-      renderRosterModal({ tbodyEl: dom.rosterTableBody, participants: state.participants, onKick: kickParticipant });
-    }
+    if (!dom.rosterModalBackdrop.classList.contains('hidden')) renderRoster();
     renderQueue();
   }
 
   async function refreshAll() {
     if (!state.session) return;
-    const [pRes, qRes] = await Promise.all([
+    const [pRes, qRes, ansRes] = await Promise.all([
       sb.from('participants').select('*').eq('session_id', state.session.id).order('created_at', { ascending: true }),
-      sb.from('questions').select('*').eq('session_id', state.session.id).order('order_index', { ascending: true })
+      sb.from('questions').select('*').eq('session_id', state.session.id).order('order_index', { ascending: true }),
+      state.hostToken ? sb.rpc('get_host_correct_answers', { p_session_id: state.session.id, p_host_token: state.hostToken }) : Promise.resolve({ data: [] })
     ]);
     state.participants = pRes.data || [];
     state.questions = qRes.data || [];
+    state.correctAnswersMap.clear();
+    for (const row of ansRes?.data || []) {
+      if (row?.question_id !== undefined && row.correct_index !== null && row.correct_index !== undefined) state.correctAnswersMap.set(row.question_id, Number(row.correct_index));
+    }
     const qIds = state.questions.map((q) => q.id);
     state.votes = qIds.length > 0 ? ((await sb.from('votes').select('*').in('question_id', qIds)).data || []) : [];
     renderStage();
@@ -131,6 +150,16 @@ export async function initHostApp({
     return pin;
   }
 
+  const sets = createSetsController({ sb, dom, state, getValidatedPin, setHostMsg, refreshAll });
+
+  async function enterSession(sessionData, hostToken, pin) {
+    state.session = sessionData;
+    state.hostToken = hostToken;
+    subscribeRealtime();
+    await refreshAll();
+    await sets.attachOwnerToSession(pin);
+  }
+
   async function updateSessionState(status, questionId = state.session?.current_question_id ?? null) {
     if (!state.session) return;
     const { data, error } = await sb.rpc('set_session_state', {
@@ -140,6 +169,12 @@ export async function initHostApp({
     else if (data) { state.session = data; renderStage(); }
   }
 
+  dom.btnUnlockPin.addEventListener('click', () => sets.unlockOwner());
+  dom.btnSaveSet.addEventListener('click', () => sets.saveCurrentSet());
+  dom.btnLoadSet.addEventListener('click', () => sets.loadSelectedSet());
+  dom.btnDeleteSet.addEventListener('click', () => sets.deleteSelectedSet());
+  dom.recentRoomsSelect.addEventListener('change', () => { if (dom.recentRoomsSelect.value) dom.resumeCodeInput.value = dom.recentRoomsSelect.value; });
+
   dom.btnNewSession.addEventListener('click', async () => {
     setHostMsg(dom.sessionError, '');
     const pin = getValidatedPin();
@@ -148,10 +183,7 @@ export async function initHostApp({
     const hostToken = await deriveHostToken(roomCode, pin);
     const { data, error } = await sb.rpc('create_class_session', { p_room_code: roomCode, p_host_token: hostToken });
     if (error || !data) { setHostMsg(dom.sessionError, error?.message || 'Failed to create session'); return; }
-    state.session = data;
-    state.hostToken = hostToken;
-    subscribeRealtime();
-    await refreshAll();
+    await enterSession(data, hostToken, pin);
   });
 
   dom.btnLoadSession.addEventListener('click', async () => {
@@ -162,10 +194,7 @@ export async function initHostApp({
     const hostToken = await deriveHostToken(code, pin);
     const { data, error } = await sb.rpc('verify_host_session', { p_room_code: code, p_host_token: hostToken });
     if (error || !data) { setHostMsg(dom.sessionError, error?.message || 'Invalid room or PIN'); return; }
-    state.session = data;
-    state.hostToken = hostToken;
-    subscribeRealtime();
-    await refreshAll();
+    await enterSession(data, hostToken, pin);
   });
 
   dom.btnSignOut.addEventListener('click', async () => {
@@ -175,10 +204,7 @@ export async function initHostApp({
   });
 
   dom.btnLobby.addEventListener('click', () => updateSessionState('LOBBY', state.session?.current_question_id ?? null));
-  dom.btnOpenVoting.addEventListener('click', () => {
-    const qId = state.session?.current_question_id || state.questions[0]?.id || null;
-    if (qId) updateSessionState('VOTING', qId);
-  });
+  dom.btnOpenVoting.addEventListener('click', () => { const qId = state.session?.current_question_id || state.questions[0]?.id || null; if (qId) updateSessionState('VOTING', qId); });
   dom.btnReveal.addEventListener('click', () => updateSessionState('REVEAL', state.session?.current_question_id ?? null));
   dom.btnNextQ.addEventListener('click', () => {
     if (!state.questions.length) return;
@@ -189,15 +215,14 @@ export async function initHostApp({
   dom.btnToggleQr.addEventListener('click', () => { state.qrVisible = !state.qrVisible; renderStage(); });
   dom.btnModeCurrent.addEventListener('click', () => { state.clusterMode = 'current'; renderStage(); });
   dom.btnModeEvolving.addEventListener('click', () => { state.clusterMode = 'evolving'; renderStage(); });
-  dom.btnRoster.addEventListener('click', () => {
-    dom.rosterModalBackdrop.classList.remove('hidden');
-    renderRosterModal({ tbodyEl: dom.rosterTableBody, participants: state.participants, onKick: kickParticipant });
-  });
+  dom.btnRoster.addEventListener('click', () => { dom.rosterModalBackdrop.classList.remove('hidden'); renderRoster(); });
   dom.btnCloseRoster.addEventListener('click', () => dom.rosterModalBackdrop.classList.add('hidden'));
   dom.btnDownloadAttendance.addEventListener('click', () => {
     if (!state.session) return;
-    const csv = formatAttendanceCsv({ roomCode: state.session.room_code, participants: state.participants, questions: state.questions, votes: state.votes });
-    downloadTextFile(`classpulse_attendance_${state.session.room_code}.csv`, csv);
+    downloadTextFile(`classpulse_attendance_${state.session.room_code}.csv`, formatAttendanceCsv({
+      roomCode: state.session.room_code, participants: state.participants,
+      questions: state.questions, votes: state.votes, correctAnswersMap: state.correctAnswersMap
+    }));
   });
   dom.btnDownloadTemplate.addEventListener('click', () => downloadTextFile('classpulse_questions_template.csv', CSV_TEMPLATE));
 
@@ -207,7 +232,7 @@ export async function initHostApp({
     if (!file) { dom.csvStatus.textContent = 'Select a CSV file first.'; return; }
     const parsed = parseQuestionsCsv(await file.text());
     if (!parsed.ok) { dom.csvStatus.textContent = parsed.errors[0]; return; }
-    const { error } = await sb.rpc('import_questions_bulk', { p_session_id: state.session.id, p_host_token: state.hostToken, p_items: parsed.questions });
+    const { error } = await sb.rpc('import_graded_questions_bulk', { p_session_id: state.session.id, p_host_token: state.hostToken, p_items: parsed.questions });
     dom.csvStatus.textContent = error ? error.message : `Imported ${parsed.questions.length} questions.`;
     if (!error) await refreshAll();
   });
@@ -217,18 +242,22 @@ export async function initHostApp({
     dom.q2dFields.classList.toggle('hidden', isMcq);
     dom.qMcqFields.classList.toggle('hidden', !isMcq);
   });
+  dom.qMcqOptions.addEventListener('input', () => syncCorrectSelectOptions(dom.qMcqOptions, dom.qCorrectSelect));
 
   async function submitQuestion(launchNow) {
     setHostMsg(dom.qFormError, '');
     if (!state.session) { setHostMsg(dom.qFormError, 'Create or load a session first.'); return; }
     const built = buildQuestionConfig(dom, DEFAULT_2D_LABELS);
     if (built.error) { setHostMsg(dom.qFormError, built.error); return; }
-    const { data, error } = await sb.rpc('save_question', {
-      p_session_id: state.session.id, p_host_token: state.hostToken,
-      p_mode: built.mode, p_prompt: built.prompt, p_config: built.config, p_launch_now: launchNow
+    const { data, error } = await sb.rpc('save_graded_question', {
+      p_session_id: state.session.id, p_host_token: state.hostToken, p_mode: built.mode,
+      p_prompt: built.prompt, p_config: built.config, p_correct_index: built.correctIndex ?? null, p_launch_now: launchNow
     });
     if (error) { setHostMsg(dom.qFormError, error.message); return; }
     dom.qPromptInput.value = '';
+    dom.qMcqOptions.value = '';
+    dom.qCorrectSelect.value = '';
+    syncCorrectSelectOptions(dom.qMcqOptions, dom.qCorrectSelect);
     if (launchNow && data) state.session = { ...state.session, status: 'VOTING', current_question_id: data.id };
     await refreshAll();
   }
