@@ -1,3 +1,4 @@
+/** Resolves Supabase classroom config from window.APP_CONFIG or /api/classroom/config. */
 export async function loadClassroomConfig() {
   const winCfg = globalThis.window?.APP_CONFIG ?? globalThis.APP_CONFIG;
   if (

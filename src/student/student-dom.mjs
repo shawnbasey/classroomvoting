@@ -1,3 +1,4 @@
+/** DOM builder and view helpers for the ClassPulse student voting experience. */
 import { AVATARS } from '../shared/constants.mjs';
 
 function el(tag, attrs = {}, children = []) {
@@ -147,8 +148,10 @@ export function buildStudentDom(rootEl) {
 export function getClientToken() {
   const key = 'classpulse_token';
   let token = localStorage.getItem(key);
-  if (!token || token.length < 8) {
-    token = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  if (!token || token.length < 16 || token.length > 128) {
+    token = crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`.padEnd(24, '0');
     localStorage.setItem(key, token);
   }
   return token;

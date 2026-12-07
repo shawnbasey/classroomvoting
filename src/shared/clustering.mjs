@@ -1,3 +1,4 @@
+/** 2D coordinate mapping, quadrant coloring, and evolving similarity graph targets. */
 function clamp(num, min, max) {
   return Math.max(min, Math.min(max, num));
 }

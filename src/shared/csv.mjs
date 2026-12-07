@@ -1,3 +1,4 @@
+/** Bounded RFC 4180 question CSV parser and formula-safe attendance CSV exporter. */
 import { CSV_HEADERS, DEFAULT_2D_LABELS } from './constants.mjs';
 
 export const MAX_CSV_BYTES = 65536;

@@ -1,3 +1,4 @@
+/** Host MCQ results renderer, participant roster modal, and CSV download helpers. */
 function makeEl(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;

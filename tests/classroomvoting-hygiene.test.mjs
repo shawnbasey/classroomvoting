@@ -50,11 +50,13 @@ test('src modules never use innerHTML and student code never links to host route
 test('supabase_setup.sql defines hardened tables, RLS policies, Realtime, and SECURITY DEFINER RPCs', () => {
   const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'supabase_setup.sql'), 'utf8');
   assert.match(sql, /create extension if not exists pgcrypto;/i);
-  for (const tbl of ['sessions', 'participants', 'questions', 'votes', 'session_secrets']) {
+  for (const tbl of ['sessions', 'participants', 'participant_secrets', 'questions', 'votes', 'session_secrets']) {
     assert.match(sql, new RegExp(`create table if not exists public\\.${tbl}\\b`, 'i'));
     assert.match(sql, new RegExp(`alter table public\\.${tbl} enable row level security;`, 'i'));
   }
   assert.ok(!/create policy[\s\S]*on public\.session_secrets/i.test(sql), 'session_secrets must have no client RLS policies');
+  assert.ok(!/create policy[\s\S]*on public\.participant_secrets/i.test(sql), 'participant_secrets must have no client RLS policies');
+  assert.ok(!/alter publication supabase_realtime add table public\.(session_secrets|participant_secrets)/i.test(sql));
   assert.ok(!/for (insert|update|delete) to (anon|authenticated)/i.test(sql), 'no direct write policies for anon/authenticated');
 
   for (const fn of [
@@ -64,11 +66,12 @@ test('supabase_setup.sql defines hardened tables, RLS policies, Realtime, and SE
     'save_question',
     'import_questions_bulk',
     'kick_participant',
+    'get_my_participant',
     'join_session',
     'cast_vote'
   ]) {
     assert.match(sql, new RegExp(`create or replace function public\\.${fn}\\(`, 'i'));
     assert.match(sql, new RegExp(`grant execute on function public\\.${fn}\\(.*\\) to anon, authenticated;`, 'i'));
   }
-  assert.match(sql, /if v_participant\.kicked then\s+return v_participant;/i);
+  assert.match(sql, /if v_participant\.kicked then return v_participant; end if;/i);
 });

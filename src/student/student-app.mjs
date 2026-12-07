@@ -1,3 +1,4 @@
+/** Student voting client runtime: room join, Realtime sync, and 2D/MCQ vote submission. */
 import { AVATARS, DEFAULT_2D_LABELS } from '../shared/constants.mjs';
 import { gridXYToPercent, pointerToGridXY } from '../shared/clustering.mjs';
 import { loadClassroomConfig } from '../shared/config-loader.mjs';
@@ -93,7 +94,7 @@ export async function initStudentApp({ createSupabaseClient, rootEl } = {}) {
       dom.mcqContainer.classList.remove('hidden');
       const options = Array.isArray(state.question.config?.options) ? state.question.config.options : [];
       const selectedIdx = typeof state.myVote?.payload?.choiceIndex === 'number' ? state.myVote.payload.choiceIndex : -1;
-      renderMcqOptions(dom.mcqList, options, selectedIdx, (idx, label) => submitVote({ choiceIndex: idx, choiceLabel: label }));
+      renderMcqOptions(dom.mcqList, options, selectedIdx, (idx) => submitVote({ choiceIndex: idx }));
       dom.voteStatusMsg.textContent = selectedIdx >= 0 ? `Selected: ${state.myVote.payload.choiceLabel}` : 'Tap an option to vote.';
     }
   }
@@ -159,6 +160,16 @@ export async function initStudentApp({ createSupabaseClient, rootEl } = {}) {
     state.roomCode = normalized;
     state.session = sess;
     dom.profileRoomBadge.textContent = `ROOM: ${normalized}`;
+    const { data: myRows } = await sb.rpc('get_my_participant', {
+      p_room_code: normalized, p_client_token: clientToken
+    });
+    const existing = Array.isArray(myRows) ? myRows[0] : myRows;
+    if (existing?.id) {
+      state.participant = existing;
+      subscribeRealtime();
+      await renderClassState();
+      return;
+    }
     showOnly([dom.viewRoom, dom.viewProfile, dom.viewClass], dom.viewProfile);
   }
 

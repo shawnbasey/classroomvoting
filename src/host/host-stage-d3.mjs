@@ -1,3 +1,4 @@
+/** D3 force-directed SVG cluster stage for Lobby, Voting, and 2D Reveal modes. */
 import { DEFAULT_2D_LABELS } from '../shared/constants.mjs';
 import { computeCurrentTargets, computeEvolvingSegments } from '../shared/clustering.mjs';
 

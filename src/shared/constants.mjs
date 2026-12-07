@@ -1,3 +1,4 @@
+/** Shared constants, avatar palette, room alphabet, and question CSV template. */
 export const AVATARS = [
   '🦊', '🐼', '🦉', '🐙', '🦄', '🐝',
   '🐢', '🦁', '🐸', '🐧', '🦋', '🐳',

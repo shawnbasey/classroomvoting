@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   AVATARS,
   CSV_TEMPLATE,
@@ -194,4 +196,33 @@ test('loadClassroomConfig prefers APP_CONFIG and falls back to same-origin API',
     else globalThis.APP_CONFIG = prevAppCfg;
     globalThis.fetch = prevFetch;
   }
+});
+
+test('SQL isolates participant_secrets, validates question config/bounds, and derives MCQ choiceLabel server-side', () => {
+  const root = path.resolve(import.meta.dirname, '..');
+  const sql = fs.readFileSync(path.join(root, 'supabase', 'supabase_setup.sql'), 'utf8');
+  const partTableMatch = sql.match(/create table if not exists public\.participants\s*\(([\s\S]*?)\);/i);
+  assert.ok(partTableMatch, 'participants table definition must exist');
+  assert.ok(!/client_token/i.test(partTableMatch[1]), 'participants table must not expose client_token');
+  assert.match(partTableMatch[1], /char_length\(btrim\(avatar\)\) between 1 and 16/i);
+
+  assert.match(sql, /create table if not exists public\.participant_secrets\s*\(/i);
+  assert.match(sql, /alter table public\.participant_secrets enable row level security;/i);
+  assert.ok(!/create policy[\s\S]*on public\.participant_secrets/i.test(sql));
+  assert.ok(!/supabase_realtime add table public\.participant_secrets/i.test(sql));
+
+  assert.match(sql, /order_index integer not null default 0 check \(order_index >= 0 and order_index <= 1000\)/i);
+  assert.match(sql, /jsonb_typeof\(p_config->'options'\) <> 'array' or jsonb_array_length\(p_config->'options'\) not between 2 and 26/i);
+  assert.match(sql, /save_question[\s\S]*_validate_question_config\(p_mode, p_config\)/i);
+  assert.match(sql, /import_questions_bulk[\s\S]*_validate_question_config\(v_mode, v_cfg\)/i);
+
+  const castVoteMatch = sql.match(/create or replace function public\.cast_vote\([\s\S]*?\$\$;/i);
+  assert.ok(castVoteMatch, 'cast_vote function must exist');
+  assert.match(castVoteMatch[0], /jsonb_typeof\(v_q\.config->'options'\) <> 'array'/i);
+  assert.match(castVoteMatch[0], /v_label := v_q\.config->'options'->>v_idx;/i);
+  assert.ok(!/p_payload->>'choiceLabel'/i.test(castVoteMatch[0]), 'cast_vote must never read client choiceLabel');
+
+  const studentApp = fs.readFileSync(path.join(root, 'src', 'student', 'student-app.mjs'), 'utf8');
+  assert.match(studentApp, /get_my_participant/);
+  assert.ok(!/\.eq\(['"]client_token['"]/.test(studentApp));
 });

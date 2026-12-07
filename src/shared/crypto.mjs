@@ -1,3 +1,4 @@
+/** Room code generator/validator and SHA-256 host token derivation helpers. */
 import { ROOM_ALPHABET, ROOM_CODE_RE } from './constants.mjs';
 
 export function normalizeRoomCode(raw) {

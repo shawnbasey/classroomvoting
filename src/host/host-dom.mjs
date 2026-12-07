@@ -1,3 +1,4 @@
+/** Safe DOM shell builder for the ClassPulse host console using createElement and textContent. */
 import { DEFAULT_2D_LABELS } from '../shared/constants.mjs';
 
 function el(tag, attrs = {}, children = []) {

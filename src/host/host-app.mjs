@@ -1,3 +1,4 @@
+/** Host console runtime: session PIN auth, CSV queue import, and live stage orchestration. */
 import { CSV_TEMPLATE, DEFAULT_2D_LABELS } from '../shared/constants.mjs';
 import { formatAttendanceCsv, parseQuestionsCsv } from '../shared/csv.mjs';
 import { loadClassroomConfig } from '../shared/config-loader.mjs';
