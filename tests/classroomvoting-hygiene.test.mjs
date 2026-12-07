@@ -17,8 +17,8 @@ function walkFiles(dir) {
   return out;
 }
 
-test('all .mjs, .js, and .css files stay strictly under 300 lines', () => {
-  const codeFiles = walkFiles(ROOT).filter((f) => /\.(mjs|js|css)$/.test(f));
+test('all .mjs, .js, .css, and .sql files stay strictly under 300 lines', () => {
+  const codeFiles = walkFiles(ROOT).filter((f) => /\.(mjs|js|css|sql)$/.test(f));
   assert.ok(codeFiles.length >= 10);
   for (const file of codeFiles) {
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).length;
