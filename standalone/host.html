@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>ClassPulse — Instructor Host</title>
+  <link rel="stylesheet" href="../src/styles/classroom.css" />
+</head>
+<body>
+  <div id="hostApp"></div>
+  <script src="./config.js"></script>
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+    import { forceSimulation, forceX, forceY, forceCollide, forceLink } from 'https://cdn.jsdelivr.net/npm/d3-force@3/+esm';
+    import QRCode from 'https://cdn.jsdelivr.net/npm/qrcode@1/+esm';
+    import { initHostApp } from '../src/host/host-app.mjs';
+
+    initHostApp({
+      createSupabaseClient: createClient,
+      forceSimulation,
+      forceX,
+      forceY,
+      forceCollide,
+      forceLink,
+      renderQrToCanvas: (canvas, text, opts) => QRCode.toCanvas(canvas, text, opts),
+      joinBaseUrl: new URL('./index.html', window.location.href).toString(),
+      rootEl: document.getElementById('hostApp')
+    });
+  </script>
+</body>
+</html>

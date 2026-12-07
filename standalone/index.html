@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>ClassPulse — Student Join</title>
+  <link rel="stylesheet" href="../src/styles/classroom.css" />
+</head>
+<body>
+  <div id="studentApp"></div>
+  <script src="./config.js"></script>
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+    import { initStudentApp } from '../src/student/student-app.mjs';
+    initStudentApp({ createSupabaseClient: createClient, rootEl: document.getElementById('studentApp') });
+  </script>
+</body>
+</html>
