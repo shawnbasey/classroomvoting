@@ -26,13 +26,15 @@ export function buildHostDom(rootEl) {
   const btnLobby = el('button', { id: 'btnLobby', className: 'btn', type: 'button', text: 'Lobby / QR' });
   const btnOpenVoting = el('button', { id: 'btnOpenVoting', className: 'btn btn-primary', type: 'button', text: 'Open Voting' });
   const btnReveal = el('button', { id: 'btnReveal', className: 'btn btn-success', type: 'button', text: 'Reveal & Cluster' });
+  const btnPrevQ = el('button', { id: 'btnPrevQ', className: 'btn', type: 'button', text: '← Prev Q' });
   const btnNextQ = el('button', { id: 'btnNextQ', className: 'btn', type: 'button', text: 'Next Q →' });
   const btnToggleQr = el('button', { id: 'btnToggleQr', className: 'btn', type: 'button', text: 'Toggle Corner QR' });
   const btnRoster = el('button', { id: 'btnRoster', className: 'btn', type: 'button', text: '📋 Roster / Attendance' });
+  const btnResetQuiz = el('button', { id: 'btnResetQuiz', className: 'btn btn-danger', type: 'button', text: '↺ Reset Quiz' });
 
   const topbar = el('header', { className: 'host-topbar' }, [
     el('div', { className: 'host-topbar-group' }, [hostRoomBadge, hostStatusBadge, hostCountBadge]),
-    el('div', { className: 'host-topbar-group' }, [btnLobby, btnOpenVoting, btnReveal, btnNextQ, btnToggleQr, btnRoster])
+    el('div', { className: 'host-topbar-group' }, [btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz])
   ]);
 
   const instructorPinInput = el('input', { id: 'instructorPinInput', type: 'password', placeholder: 'Instructor PIN (min 4 chars)' });
@@ -89,13 +91,14 @@ export function buildHostDom(rootEl) {
 
   const csvFileInput = el('input', { id: 'csvFileInput', type: 'file', accept: '.csv,text/csv' });
   const btnImportCsv = el('button', { id: 'btnImportCsv', className: 'btn', type: 'button', text: '⬆ Import CSV' });
+  const btnExportQuizCsv = el('button', { id: 'btnExportQuizCsv', className: 'btn', type: 'button', text: '⬇ Export Quiz' });
   const btnDownloadTemplate = el('button', { id: 'btnDownloadTemplate', className: 'btn btn-ghost', type: 'button', text: '⬇ Template' });
   const csvStatus = el('p', { id: 'csvStatus', className: 'muted-text' });
 
   const csvCard = el('section', { className: 'card' }, [
-    el('strong', { text: 'Prepare via CSV' }),
+    el('strong', { text: 'Quiz Backup & CSV' }),
     el('div', { style: 'margin-top:8px;' }, [csvFileInput]),
-    el('div', { style: 'margin-top:8px;display:flex;gap:8px;' }, [btnImportCsv, btnDownloadTemplate]),
+    el('div', { style: 'margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;' }, [btnImportCsv, btnExportQuizCsv, btnDownloadTemplate]),
     csvStatus
   ]);
 
@@ -197,10 +200,10 @@ export function buildHostDom(rootEl) {
 
   return {
     hostRoomBadge, hostStatusBadge, hostCountBadge,
-    btnLobby, btnOpenVoting, btnReveal, btnNextQ, btnToggleQr, btnRoster,
+    btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz,
     instructorPinInput, btnUnlockPin, btnNewSession, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, sessionError,
     setTitleInput, btnSaveSet, questionSetsSelect, btnLoadSet, btnDeleteSet, setsStatus,
-    csvFileInput, btnImportCsv, btnDownloadTemplate, csvStatus,
+    csvFileInput, btnImportCsv, btnExportQuizCsv, btnDownloadTemplate, csvStatus,
     qModeSelect, qPromptInput, qXMin, qXMax, qYMin, qYMax, q2dFields, qMcqOptions, qCorrectSelect, qMcqFields,
     btnSaveQueue, btnAddLaunch, qFormError, queueList,
     stageQuestionPrompt, clusterModeToggle, btnModeCurrent, btnModeEvolving,

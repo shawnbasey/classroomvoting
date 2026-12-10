@@ -187,3 +187,37 @@ export function buildQuestionConfig(dom, defaults) {
   }
   return { mode, prompt, config: correctIndex !== null ? { options, isGraded: true } : { options }, correctIndex };
 }
+
+export function stepQuestion(questions, currentQuestionId, delta) {
+  if (!Array.isArray(questions) || questions.length === 0) return null;
+  const idx = questions.findIndex((q) => q.id === currentQuestionId);
+  if (idx === -1) return delta >= 0 ? questions[0] : questions[questions.length - 1];
+  return questions[(idx + delta + questions.length) % questions.length];
+}
+
+export function renderQueueList(queueListEl, questions, currentQuestionId, correctAnswersMap, onSelect) {
+  queueListEl.replaceChildren();
+  for (const [idx, q] of questions.entries()) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `queue-item${currentQuestionId === q.id ? ' active' : ''}`;
+    const quizTag = (q.config?.isGraded || correctAnswersMap.has(q.id)) ? ' QUIZ' : '';
+    btn.textContent = `${idx + 1}. [${q.mode.toUpperCase()}${quizTag}] ${q.prompt}`;
+    btn.addEventListener('click', () => onSelect(q.id));
+    queueListEl.appendChild(btn);
+  }
+}
+
+export async function resetSessionQuizAction({ sb, dom, state, refreshAll }) {
+  if (!state.session) { setHostMsg(dom.sessionError, 'Create or load a session first.'); return; }
+  if (typeof window !== 'undefined' && typeof window.confirm === 'function'
+    && !window.confirm('Reset all student votes and quiz scores back to 0 so this quiz can be taken again?')) return;
+  const { data, error } = await sb.rpc('reset_session_quiz', {
+    p_session_id: state.session.id, p_host_token: state.hostToken
+  });
+  if (error) { setHostMsg(dom.sessionError, error.message); return; }
+  setHostMsg(dom.sessionError, '');
+  if (data) state.session = data;
+  state.votes = [];
+  await refreshAll();
+}

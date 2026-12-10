@@ -13,6 +13,11 @@ export function sanitizeCsvCell(val) {
   return FORMULA_PREFIX_RE.test(str) ? `'${str}` : str;
 }
 
+function unescapeFormulaCell(val) {
+  const trimmed = String(val ?? '').trim();
+  return /^'(?=[=+\-@\t\r])/.test(trimmed) ? trimmed.slice(1) : trimmed;
+}
+
 function encodeCsvField(val) {
   const safe = sanitizeCsvCell(val);
   if (/[",\r\n]/.test(safe)) {
@@ -123,7 +128,11 @@ function validateQuestionRow(cells, rowNum, expectedCols) {
   }
 
   const rawOptions = cells[6];
-  const sep = rawOptions.includes('|') ? '|' : ';';
+  let sep = rawOptions.includes('|') ? '|' : ';';
+  if (rawOptions.includes('|') && rawOptions.includes(';')) {
+    if (rawOptions.includes('; ') && !rawOptions.includes(' | ')) sep = ';';
+    else if (rawOptions.split('|').map((s) => s.trim()).filter(Boolean).length < 2) sep = ';';
+  }
   const rawParts = rawOptions.split(sep).map((s) => s.trim()).filter(Boolean);
   let starIndex = null;
   const options = [];
@@ -189,7 +198,7 @@ export function parseQuestionsCsv(rawText) {
   const questions = [];
   const errors = [];
   for (let i = 0; i < dataRows.length; i += 1) {
-    const cells = dataRows[i].map((c) => c.trim());
+    const cells = dataRows[i].map(unescapeFormulaCell);
     const result = validateQuestionRow(cells, i + 2, header.length);
     if (result.error) {
       errors.push(result.error);
@@ -218,6 +227,34 @@ export function formatAttendanceCsv({ participants = [], questions = [], votes =
       entry.participant.created_at ?? '', ...entry.perQuestion
     ];
     lines.push(row.map(encodeCsvField).join(','));
+  }
+  return lines.join('\r\n');
+}
+
+function formatMcqOptionsCell(rawOptions) {
+  const opts = Array.isArray(rawOptions) ? rawOptions.map((o) => String(o ?? '')) : [];
+  if (!opts.some((o) => o.includes('|'))) return opts.join(' | ');
+  if (!opts.some((o) => o.includes(';'))) return opts.join('; ');
+  return opts.map((o) => o.replace(/\|/g, '/')).join(' | ');
+}
+
+export function formatQuestionsCsv(questions = [], correctAnswersMap = new Map()) {
+  const sorted = [...questions].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+  const lines = [[...CSV_HEADERS, 'correct_option'].map(encodeCsvField).join(',')];
+  for (const q of sorted) {
+    const cfg = q?.config || {};
+    if (q?.mode === '2d') {
+      lines.push([
+        '2d', q.prompt ?? '', cfg.xMin ?? DEFAULT_2D_LABELS.xMin, cfg.xMax ?? DEFAULT_2D_LABELS.xMax,
+        cfg.yMin ?? DEFAULT_2D_LABELS.yMin, cfg.yMax ?? DEFAULT_2D_LABELS.yMax, '', ''
+      ].map(encodeCsvField).join(','));
+      continue;
+    }
+    const opts = Array.isArray(cfg.options) ? cfg.options : [];
+    const mapVal = typeof correctAnswersMap?.get === 'function' ? correctAnswersMap.get(q.id) : correctAnswersMap?.[q.id];
+    const correctIdx = typeof mapVal === 'number' ? mapVal : (typeof q.correctIndex === 'number' ? q.correctIndex : null);
+    const correctCol = (typeof correctIdx === 'number' && correctIdx >= 0 && correctIdx < opts.length) ? String(correctIdx + 1) : '';
+    lines.push(['mcq', q.prompt ?? '', '', '', '', '', formatMcqOptionsCell(opts), correctCol].map(encodeCsvField).join(','));
   }
   return lines.join('\r\n');
 }

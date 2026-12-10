@@ -42,6 +42,8 @@ export async function initStudentApp({ createSupabaseClient, rootEl } = {}) {
     const panels = [dom.stateLobby, dom.stateVoting, dom.stateReveal, dom.stateKicked];
     if (state.participant.kicked) { showOnly(panels, dom.stateKicked); return; }
     if (state.session.status === 'LOBBY' || !state.session.current_question_id) {
+      state.myVote = null;
+      state.pending2d = null;
       showOnly(panels, dom.stateLobby);
       return;
     }
@@ -54,6 +56,7 @@ export async function initStudentApp({ createSupabaseClient, rootEl } = {}) {
     }
     const { data: voteData } = await sb.from('votes').select('*')
       .eq('question_id', qId).eq('participant_id', state.participant.id).maybeSingle();
+    if (!voteData && state.myVote) state.pending2d = null;
     state.myVote = voteData || null;
     if (!state.question) { showOnly(panels, dom.stateLobby); return; }
 
@@ -136,6 +139,7 @@ export async function initStudentApp({ createSupabaseClient, rootEl } = {}) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'participants', filter: `id=eq.${state.participant.id}` }, (p) => {
         if (p.new) { state.participant = p.new; renderClassState(); }
       })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'votes' }, () => renderClassState())
       .subscribe();
   }
 

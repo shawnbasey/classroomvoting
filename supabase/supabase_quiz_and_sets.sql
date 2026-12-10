@@ -213,6 +213,16 @@ begin
   delete from public.question_sets where id = p_set_id and owner_pin_hash = v_hash;
 end; $$;
 
+create or replace function public.reset_session_quiz(p_session_id uuid, p_host_token text)
+returns public.sessions language plpgsql security definer set search_path = public, extensions as $$
+declare v_s public.sessions;
+begin
+  perform public._assert_host_token(p_session_id, p_host_token);
+  delete from public.votes v using public.questions q where v.question_id = q.id and q.session_id = p_session_id;
+  update public.sessions set status = 'LOBBY', current_question_id = null where id = p_session_id returning * into v_s;
+  return v_s;
+end; $$;
+
 revoke all on function public.save_graded_question(uuid, text, text, text, jsonb, integer, boolean) from public;
 revoke all on function public.import_graded_questions_bulk(uuid, text, jsonb) from public;
 revoke all on function public.get_revealed_correct_index(uuid) from public;
@@ -223,6 +233,7 @@ revoke all on function public.save_session_question_set(uuid, text, text, text) 
 revoke all on function public.list_question_sets(text) from public;
 revoke all on function public.load_question_set_into_session(uuid, text, text, uuid) from public;
 revoke all on function public.delete_question_set(text, uuid) from public;
+revoke all on function public.reset_session_quiz(uuid, text) from public;
 grant execute on function public.save_graded_question(uuid, text, text, text, jsonb, integer, boolean) to anon, authenticated;
 grant execute on function public.import_graded_questions_bulk(uuid, text, jsonb) to anon, authenticated;
 grant execute on function public.get_revealed_correct_index(uuid) to anon, authenticated;
@@ -233,3 +244,4 @@ grant execute on function public.save_session_question_set(uuid, text, text, tex
 grant execute on function public.list_question_sets(text) to anon, authenticated;
 grant execute on function public.load_question_set_into_session(uuid, text, text, uuid) to anon, authenticated;
 grant execute on function public.delete_question_set(text, uuid) to anon, authenticated;
+grant execute on function public.reset_session_quiz(uuid, text) to anon, authenticated;
