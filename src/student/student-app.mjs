@@ -139,7 +139,10 @@ export async function initStudentApp({ createSupabaseClient, rootEl } = {}) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'participants', filter: `id=eq.${state.participant.id}` }, (p) => {
         if (p.new) { state.participant = p.new; renderClassState(); }
       })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'votes' }, () => renderClassState())
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'votes', filter: `participant_id=eq.${state.participant.id}` }, (p) => {
+        if (p?.old?.participant_id && p.old.participant_id !== state.participant.id) return;
+        renderClassState();
+      })
       .subscribe();
   }
 

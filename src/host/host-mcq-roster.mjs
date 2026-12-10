@@ -208,16 +208,37 @@ export function renderQueueList(queueListEl, questions, currentQuestionId, corre
   }
 }
 
-export async function resetSessionQuizAction({ sb, dom, state, refreshAll }) {
-  if (!state.session) { setHostMsg(dom.sessionError, 'Create or load a session first.'); return; }
-  if (typeof window !== 'undefined' && typeof window.confirm === 'function'
-    && !window.confirm('Reset all student votes and quiz scores back to 0 so this quiz can be taken again?')) return;
-  const { data, error } = await sb.rpc('reset_session_quiz', {
-    p_session_id: state.session.id, p_host_token: state.hostToken
+export function wireResetQuizModal({ sb, dom, state, refreshAll }) {
+  let resetInFlight = false;
+  const close = () => {
+    if (!resetInFlight) dom.resetModalBackdrop.classList.add('hidden');
+  };
+  dom.btnResetQuiz.addEventListener('click', () => {
+    if (!state.session) { setHostMsg(dom.sessionError, 'Create or load a session first.'); return; }
+    dom.resetModalBackdrop.classList.remove('hidden');
+    dom.btnCancelReset.focus?.();
   });
-  if (error) { setHostMsg(dom.sessionError, error.message); return; }
-  setHostMsg(dom.sessionError, '');
-  if (data) state.session = data;
-  state.votes = [];
-  await refreshAll();
+  dom.btnCancelReset.addEventListener('click', close);
+  document?.addEventListener?.('keydown', (e) => {
+    if (e.key === 'Escape' && !dom.resetModalBackdrop.classList.contains('hidden')) close();
+  });
+  dom.btnConfirmReset.addEventListener('click', async () => {
+    if (resetInFlight || !state.session) return;
+    resetInFlight = true;
+    dom.btnConfirmReset.disabled = true;
+    try {
+      const { data, error } = await sb.rpc('reset_session_quiz', {
+        p_session_id: state.session.id, p_host_token: state.hostToken
+      });
+      dom.resetModalBackdrop.classList.add('hidden');
+      if (error) { setHostMsg(dom.sessionError, error.message); return; }
+      setHostMsg(dom.sessionError, '');
+      if (data) state.session = data;
+      state.votes = [];
+      await refreshAll();
+    } finally {
+      resetInFlight = false;
+      dom.btnConfirmReset.disabled = false;
+    }
+  });
 }

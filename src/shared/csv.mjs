@@ -99,6 +99,29 @@ function resolveCorrectOption(rawVal, options, rowNum) {
   return { error: `Row ${rowNum}: correct_option "${rawVal}" did not match any MCQ option` };
 }
 
+function splitMcqOptions(raw) {
+  const parts = [];
+  let cur = '';
+  let hasPipeToken = false;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === '\\' && (raw[i + 1] === '\\' || raw[i + 1] === '|')) {
+      if (raw[i + 1] === '|') hasPipeToken = true;
+      cur += raw[i + 1];
+      i += 1;
+    } else if (ch === '|') {
+      hasPipeToken = true;
+      parts.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  parts.push(cur);
+  if (hasPipeToken) return parts;
+  return raw.includes(';') ? raw.split(';') : parts;
+}
+
 function validateQuestionRow(cells, rowNum, expectedCols) {
   if (cells.length !== expectedCols) {
     return { error: `Row ${rowNum}: expected ${expectedCols} columns, got ${cells.length}` };
@@ -127,13 +150,7 @@ function validateQuestionRow(cells, rowNum, expectedCols) {
     };
   }
 
-  const rawOptions = cells[6];
-  let sep = rawOptions.includes('|') ? '|' : ';';
-  if (rawOptions.includes('|') && rawOptions.includes(';')) {
-    if (rawOptions.includes('; ') && !rawOptions.includes(' | ')) sep = ';';
-    else if (rawOptions.split('|').map((s) => s.trim()).filter(Boolean).length < 2) sep = ';';
-  }
-  const rawParts = rawOptions.split(sep).map((s) => s.trim()).filter(Boolean);
+  const rawParts = splitMcqOptions(cells[6]).map((s) => s.trim()).filter(Boolean);
   let starIndex = null;
   const options = [];
   for (const part of rawParts) {
@@ -233,9 +250,7 @@ export function formatAttendanceCsv({ participants = [], questions = [], votes =
 
 function formatMcqOptionsCell(rawOptions) {
   const opts = Array.isArray(rawOptions) ? rawOptions.map((o) => String(o ?? '')) : [];
-  if (!opts.some((o) => o.includes('|'))) return opts.join(' | ');
-  if (!opts.some((o) => o.includes(';'))) return opts.join('; ');
-  return opts.map((o) => o.replace(/\|/g, '/')).join(' | ');
+  return opts.map((o) => o.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')).join(' | ');
 }
 
 export function formatQuestionsCsv(questions = [], correctAnswersMap = new Map()) {

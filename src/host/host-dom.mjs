@@ -194,8 +194,28 @@ export function buildHostDom(rootEl) {
     ])
   ]);
 
+  const btnCancelReset = el('button', { id: 'btnCancelReset', className: 'btn', type: 'button', text: 'Cancel' });
+  const btnConfirmReset = el('button', { id: 'btnConfirmReset', className: 'btn btn-danger', type: 'button', text: 'Reset Quiz to 0' });
+  const resetModalBackdrop = el('div', { id: 'resetModalBackdrop', className: 'modal-backdrop hidden' }, [
+    el('div', {
+      className: 'modal-dialog',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': 'resetModalTitle',
+      style: 'max-width:460px;'
+    }, [
+      el('h2', { id: 'resetModalTitle', style: 'margin:0 0 8px;', text: 'Reset Quiz Scores?' }),
+      el('p', {
+        className: 'muted-text',
+        style: 'margin:0 0 16px;',
+        text: 'Clear all student votes and reset everyone back to 0 so this quiz can be taken again? Joined students and questions stay in the room.'
+      }),
+      el('div', { style: 'display:flex;justify-content:flex-end;gap:8px;' }, [btnCancelReset, btnConfirmReset])
+    ])
+  ]);
+
   const stageTooltip = el('div', { id: 'stageTooltip', className: 'tooltip hidden' });
-  shell.append(topbar, body, rosterModalBackdrop, stageTooltip);
+  shell.append(topbar, body, rosterModalBackdrop, resetModalBackdrop, stageTooltip);
   rootEl.appendChild(shell);
 
   return {
@@ -208,6 +228,7 @@ export function buildHostDom(rootEl) {
     btnSaveQueue, btnAddLaunch, qFormError, queueList,
     stageQuestionPrompt, clusterModeToggle, btnModeCurrent, btnModeEvolving,
     stageCanvasWrap, clusterSvg, mcqResultsContainer, qrFloating, qrCanvas, qrRoomLabel, qrUrlLabel,
-    rosterModalBackdrop, btnCloseRoster, btnDownloadAttendance, rosterTableBody, stageTooltip
+    rosterModalBackdrop, btnCloseRoster, btnDownloadAttendance, rosterTableBody,
+    resetModalBackdrop, btnCancelReset, btnConfirmReset, stageTooltip
   };
 }

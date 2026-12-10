@@ -6,7 +6,7 @@ import { deriveHostToken, generateRoomCode, isValidRoomCode, normalizeRoomCode }
 import { buildHostDom } from './host-dom.mjs';
 import {
   buildQuestionConfig, downloadTextFile, renderMcqResults, renderQueueList,
-  renderRosterModal, resetSessionQuizAction, setHostMsg, stepQuestion, syncCorrectSelectOptions
+  renderRosterModal, setHostMsg, stepQuestion, syncCorrectSelectOptions, wireResetQuizModal
 } from './host-mcq-roster.mjs';
 import { attachQrDrag } from './host-qr-drag.mjs';
 import { createSetsController } from './host-sets.mjs';
@@ -205,7 +205,7 @@ export async function initHostApp({
     const next = stepQuestion(state.questions, state.session?.current_question_id, 1);
     if (next) updateSessionState('VOTING', next.id);
   });
-  dom.btnResetQuiz.addEventListener('click', () => resetSessionQuizAction({ sb, dom, state, refreshAll }));
+  wireResetQuizModal({ sb, dom, state, refreshAll });
   dom.btnToggleQr.addEventListener('click', () => { state.qrVisible = !state.qrVisible; renderStage(); });
   dom.btnModeCurrent.addEventListener('click', () => { state.clusterMode = 'current'; renderStage(); });
   dom.btnModeEvolving.addEventListener('click', () => { state.clusterMode = 'evolving'; renderStage(); });

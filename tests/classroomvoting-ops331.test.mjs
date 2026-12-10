@@ -23,8 +23,10 @@ function createDomEnv() {
     constructor(tag) {
       this.tagName = tag.toUpperCase(); this.children = []; this.style = {}; this.attrs = new Map();
       this.listeners = new Map(); this._cls = ''; this.id = ''; this.value = ''; this.textContent = '';
+      this.disabled = false;
       this.rect = { left: 0, top: 0, width: 800, height: 520 }; this.classList = new FakeClassList(this);
     }
+    focus() { if (globalThis.document) globalThis.document.activeElement = this; }
     get className() { return this._cls; }
     set className(v) { this._cls = String(v ?? ''); }
     get firstChild() { return this.children[0] || null; }
@@ -51,10 +53,13 @@ function createDomEnv() {
   const body = new FakeEl('body'), downloads = [], blobs = [];
   const mkStore = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
   const prev = { document: globalThis.document, window: globalThis.window, sessionStorage: globalThis.sessionStorage, localStorage: globalThis.localStorage, APP_CONFIG: globalThis.APP_CONFIG, createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+  const docListeners = new Map();
   globalThis.document = {
-    body, hidden: false,
+    body, hidden: false, activeElement: null,
     createElement: (t) => { const el = new FakeEl(t); if (t === 'a') el.click = () => downloads.push({ download: el.download, href: el.href }); return el; },
-    createElementNS: (_ns, t) => new FakeEl(t), getElementById: (id) => body.querySelector(`#${id}`), addEventListener: () => {}
+    createElementNS: (_ns, t) => new FakeEl(t), getElementById: (id) => body.querySelector(`#${id}`),
+    addEventListener: (t, fn) => docListeners.set(t, [...(docListeners.get(t) || []), fn]),
+    dispatchKeydown: async (key) => { for (const fn of docListeners.get('keydown') || []) await fn({ key }); }
   };
   globalThis.window = { location: { origin: 'https://classpulse.test', search: '' }, addEventListener: () => {}, reload: () => {}, confirm: () => true };
   globalThis.sessionStorage = mkStore();
@@ -91,6 +96,7 @@ function makeSb({ tables, onRpc }) {
     return q;
   };
   return {
+    channels,
     from: (table) => makeQuery(table), rpc: (name, args) => onRpc(name, args), removeChannel: () => {},
     channel: () => ({ handlers: [], on(t, f, fn) { this.handlers.push({ t, f, fn }); return this; }, subscribe() { channels.push(this); return this; } }),
     emitChange: async (table, event, payload) => {
@@ -112,9 +118,9 @@ test('supabase_quiz_and_sets.sql defines hardened reset_session_quiz RPC', () =>
   assert.match(sql, /grant execute on function public\.reset_session_quiz\(uuid,\s*text\) to anon,\s*authenticated;/i);
 });
 
-test('formatQuestionsCsv -> parseQuestionsCsv round-trips 2D, opinion MCQ, graded MCQ, formulas, quotes, commas, and pipes', () => {
+test('formatQuestionsCsv -> parseQuestionsCsv round-trips 2D, MCQ options with literal | and ;, formulas, and quotes', () => {
   const questions = [
-    { id: 'q2', order_index: 1, mode: 'mcq', prompt: 'Opinion: "Tabs" vs, Spaces', config: { options: ['|Tabs', 'Spaces', '+Both'] } },
+    { id: 'q2', order_index: 1, mode: 'mcq', prompt: 'Opinion: "Tabs" vs, Spaces', config: { options: ['A | B', 'C; D', '|Tabs', '+Both'] } },
     { id: 'q1', order_index: 0, mode: '2d', prompt: '=2D Axis Check', config: { xMin: '-100', xMax: '+100', yMin: 'Low', yMax: 'High' } },
     { id: 'q3', order_index: 2, mode: 'mcq', prompt: '-5 + 10 equals?', config: { options: ['-5', '=5', '15', 'A, "B"'], isGraded: true } }
   ];
@@ -123,7 +129,7 @@ test('formatQuestionsCsv -> parseQuestionsCsv round-trips 2D, opinion MCQ, grade
   assert.equal(parsed.ok, true, JSON.stringify(parsed.errors));
   assert.equal(parsed.questions.length, 3);
   assert.deepEqual(parsed.questions[0], { mode: '2d', prompt: '=2D Axis Check', config: { xMin: '-100', xMax: '+100', yMin: 'Low', yMax: 'High' } });
-  assert.deepEqual(parsed.questions[1], { mode: 'mcq', prompt: 'Opinion: "Tabs" vs, Spaces', config: { options: ['|Tabs', 'Spaces', '+Both'] } });
+  assert.deepEqual(parsed.questions[1], { mode: 'mcq', prompt: 'Opinion: "Tabs" vs, Spaces', config: { options: ['A | B', 'C; D', '|Tabs', '+Both'] } });
   assert.deepEqual(parsed.questions[2], { mode: 'mcq', prompt: '-5 + 10 equals?', config: { options: ['-5', '=5', '15', 'A, "B"'], isGraded: true }, correctIndex: 1 });
 });
 
@@ -143,6 +149,7 @@ test('initHostApp handles Prev/Next Q wraparound, Reset Quiz scores to 0, and Ex
       votes: [{ question_id: 'q1', participant_id: 'p1', payload: { choiceIndex: 1, choiceLabel: 'B' } }]
     };
     let resetCalls = 0;
+    let releaseReset = null;
     const sb = makeSb({
       tables,
       onRpc: async (fn, args) => {
@@ -153,7 +160,9 @@ test('initHostApp handles Prev/Next Q wraparound, Reset Quiz scores to 0, and Ex
           return { data: { ...session }, error: null };
         }
         if (fn === 'reset_session_quiz') {
-          resetCalls += 1; tables.votes = []; session.status = 'LOBBY'; session.current_question_id = null;
+          resetCalls += 1;
+          await new Promise((res) => { releaseReset = res; });
+          tables.votes = []; session.status = 'LOBBY'; session.current_question_id = null;
           return { data: { ...session }, error: null };
         }
         return { data: [], error: null };
@@ -175,13 +184,40 @@ test('initHostApp handles Prev/Next Q wraparound, Reset Quiz scores to 0, and Ex
     await mount.querySelector('#btnNextQ').click();
     assert.equal(mount.querySelector('#stageQuestionPrompt').textContent, 'Q 1/2: First?');
 
-    window.confirm = () => false;
+    window.confirm = () => { throw new Error('window.confirm must not be called'); };
+    const resetModal = mount.querySelector('#resetModalBackdrop');
+    const btnCancelReset = mount.querySelector('#btnCancelReset');
+    const btnConfirmReset = mount.querySelector('#btnConfirmReset');
+    assert.equal(resetModal.classList.contains('hidden'), true);
+
     await mount.querySelector('#btnResetQuiz').click();
+    assert.equal(resetModal.classList.contains('hidden'), false);
+    assert.equal(resetCalls, 0);
+    assert.equal(document.activeElement, btnCancelReset);
+    assert.notEqual(document.activeElement, btnConfirmReset);
+    assert.equal(mount.querySelector('#resetModalTitle').textContent, 'Reset Quiz Scores?');
+
+    await btnCancelReset.click();
+    assert.equal(resetModal.classList.contains('hidden'), true);
     assert.equal(resetCalls, 0);
 
-    window.confirm = () => true;
     await mount.querySelector('#btnResetQuiz').click();
+    assert.equal(resetModal.classList.contains('hidden'), false);
+    await document.dispatchKeydown('Escape');
+    assert.equal(resetModal.classList.contains('hidden'), true);
+    assert.equal(resetCalls, 0);
+
+    await mount.querySelector('#btnResetQuiz').click();
+    assert.equal(document.activeElement, btnCancelReset);
+    const p1 = btnConfirmReset.click();
+    const p2 = btnConfirmReset.click();
     assert.equal(resetCalls, 1);
+    assert.equal(btnConfirmReset.disabled, true);
+    releaseReset();
+    await Promise.all([p1, p2]);
+    assert.equal(resetCalls, 1);
+    assert.equal(btnConfirmReset.disabled, false);
+    assert.equal(resetModal.classList.contains('hidden'), true);
     assert.match(mount.querySelector('#stageQuestionPrompt').textContent, /^Lobby/);
     await mount.querySelector('#btnRoster').click();
     const cells = mount.querySelector('#rosterTableBody').children[0].children;
@@ -217,9 +253,13 @@ test('initStudentApp clears myVote and pending2d on LOBBY reset and Realtime vot
     await initStudentApp({ createSupabaseClient: () => sb, rootEl: mount });
     assert.equal(mount.querySelector('#submit2dBtn').textContent, 'Update Position');
     assert.equal(mount.querySelector('#padMarker').classList.contains('hidden'), false);
+    const voteDeleteHandler = sb.channels.flatMap((c) => c.handlers).find((h) => h.f.table === 'votes' && h.f.event === 'DELETE');
+    assert.equal(voteDeleteHandler?.f.filter, 'participant_id=eq.p1');
 
     tables.votes = [];
-    await sb.emitChange('votes', 'DELETE', {});
+    await sb.emitChange('votes', 'DELETE', { old: { participant_id: 'p2' } });
+    assert.equal(mount.querySelector('#submit2dBtn').textContent, 'Update Position');
+    await sb.emitChange('votes', 'DELETE', { old: { participant_id: 'p1' } });
     assert.equal(mount.querySelector('#submit2dBtn').textContent, 'Submit Position');
     assert.equal(mount.querySelector('#padMarker').classList.contains('hidden'), true);
 
