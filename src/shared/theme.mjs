@@ -1,11 +1,11 @@
 /** Classroom theme persistence and brand logo resolution for Show of Hands. */
 export const CLASSROOM_THEMES = [
-  { id: 'risograph', label: '🎨 Risograph Paper' },
   { id: 'chalkboard', label: '🎨 Chalkboard Dark' },
+  { id: 'risograph', label: '🎨 Risograph Paper' },
   { id: 'bauhaus', label: '🎨 Bauhaus Daylight' }
 ];
 
-export const DEFAULT_CLASSROOM_THEME = 'risograph';
+export const DEFAULT_CLASSROOM_THEME = 'chalkboard';
 export const THEME_STORAGE_KEY = 'soh_theme';
 export const DEFAULT_BRAND_LOGO_URL = '/brand/show-of-hands.webp';
 

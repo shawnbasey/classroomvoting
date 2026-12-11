@@ -69,29 +69,29 @@ test('all DOM builders render Show of Hands branding, logo, and no visible Class
   } finally { env.restore(); }
 });
 
-test('host theme selector defaults to risograph, persists soh_theme, and restores across views', async () => {
+test('host theme selector defaults to chalkboard, persists soh_theme, and restores across views', async () => {
   const env = createThemeDomEnv();
   try {
     const hostMount = document.createElement('div');
     const hostDom = buildHostDom(hostMount);
     assert.equal(env.docEl.dataset.classroomTheme, DEFAULT_CLASSROOM_THEME);
-    assert.equal(hostDom.themeSelect.value, 'risograph');
+    assert.equal(hostDom.themeSelect.value, 'chalkboard');
 
-    for (const theme of ['chalkboard', 'bauhaus', 'risograph']) {
+    for (const theme of ['risograph', 'bauhaus', 'chalkboard']) {
       hostDom.themeSelect.value = theme;
       await hostDom.themeSelect.dispatch('change');
       assert.equal(env.docEl.dataset.classroomTheme, theme);
       assert.equal(env.store.get(THEME_STORAGE_KEY), theme);
     }
 
-    hostDom.themeSelect.value = 'chalkboard';
+    hostDom.themeSelect.value = 'risograph';
     await hostDom.themeSelect.dispatch('change');
     env.docEl.dataset.classroomTheme = '';
     const studentMount = document.createElement('div');
     buildStudentDom(studentMount);
-    assert.equal(env.docEl.dataset.classroomTheme, 'chalkboard');
+    assert.equal(env.docEl.dataset.classroomTheme, 'risograph');
 
-    assert.equal(initClassroomTheme(), 'chalkboard');
+    assert.equal(initClassroomTheme(), 'risograph');
   } finally { env.restore(); }
 });
 
