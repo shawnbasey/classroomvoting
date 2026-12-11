@@ -159,6 +159,7 @@ test('initHostApp handles Prev/Next Q wraparound, Reset Quiz scores to 0, and Ex
         if (fn === 'create_class_session') return { data: { id: 's-new', room_code: args.p_room_code, status: 'LOBBY', current_question_id: null }, error: null };
         if (fn === 'save_session_question_set') { savedSets.push({ id: 'set-2', title: args.p_title, question_count: 2 }); return { data: 'set-2', error: null }; }
         if (fn === 'load_question_set_into_session') return { data: null, error: null };
+        if (fn === 'import_graded_questions_bulk') return { data: null, error: null };
         if (fn === 'verify_host_session') return { data: session, error: null };
         if (fn === 'get_host_correct_answers') return { data: [{ question_id: 'q1', correct_index: 1 }], error: null };
         if (fn === 'set_session_state') { session.status = args.p_status; session.current_question_id = args.p_current_question_id; return { data: { ...session }, error: null }; }
@@ -173,6 +174,9 @@ test('initHostApp handles Prev/Next Q wraparound, Reset Quiz scores to 0, and Ex
     await initHostApp({ createSupabaseClient: () => sb, ...makeD3(), rootEl: mount });
     assert.equal(mount.querySelector('#instructorPinInput'), null);
     assert.equal(mount.querySelector('#btnUnlockPin'), null);
+    assert.equal(mount.querySelector('.host-sidebar').children.length, 4);
+    assert.equal(mount.querySelector('#setsCard').querySelector('.csv-details')?.tagName, 'DETAILS');
+    assert.equal(mount.querySelector('#csvFileInput').classList.contains('hidden'), true);
     assert.ok(rpcLog.includes('list_question_sets') && rpcLog.includes('list_owner_sessions'));
     assert.equal(mount.querySelector('#questionSetsSelect').children[0].value, 'set-1');
     await mount.querySelector('#btnExportQuizCsv').click();
@@ -228,10 +232,15 @@ test('initHostApp handles Prev/Next Q wraparound, Reset Quiz scores to 0, and Ex
 
     await mount.querySelector('#btnExportQuizCsv').click();
     assert.equal(env.downloads[0].download, 'classpulse_quiz_ABCD.csv');
-    const reloaded = parseQuestionsCsv(await env.blobs[0].text());
+    const csvText = await env.blobs[0].text();
+    const reloaded = parseQuestionsCsv(csvText);
     assert.equal(reloaded.ok, true);
     assert.equal(reloaded.questions[0].correctIndex, 1);
     assert.equal(reloaded.questions[1].mode, '2d');
+    mount.querySelector('#csvFileInput').files = [{ text: async () => csvText }];
+    await mount.querySelector('#btnImportCsv').click();
+    assert.equal(mount.querySelector('#csvStatus').textContent, 'Imported 2 questions.');
+    assert.ok(rpcLog.includes('import_graded_questions_bulk'));
   } finally { env.restore(); }
 });
 

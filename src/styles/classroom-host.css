@@ -27,6 +27,8 @@
 .session-step:first-of-type { margin-top: 4px; padding-top: 0; border-top: none; }
 .helper-caption { font-size: 0.76rem; color: var(--muted); margin: 4px 0 0; line-height: 1.35; }
 .field-label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin: 8px 0 4px; }
+.csv-details { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(148, 163, 184, 0.2); font-size: 0.82rem; }
+.csv-summary { cursor: pointer; color: #94a3b8; user-select: none; font-weight: 500; }
 
 .host-stage { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 14px; gap: 10px; }
 .stage-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

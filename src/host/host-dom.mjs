@@ -71,7 +71,19 @@ export function buildHostDom(rootEl) {
   const btnSaveSet = el('button', { id: 'btnSaveSet', className: 'btn', type: 'button', text: '💾 Save Current Queue as Set' });
   const setsStatus = el('p', { id: 'setsStatus', className: 'muted-text' });
 
-  const setsCard = el('section', { className: 'card' }, [
+  const csvFileInput = el('input', { id: 'csvFileInput', className: 'hidden', type: 'file', accept: '.csv,text/csv' });
+  const btnImportCsv = el('button', { id: 'btnImportCsv', className: 'btn', type: 'button', text: '⬆ Import CSV' });
+  const btnExportQuizCsv = el('button', { id: 'btnExportQuizCsv', className: 'btn', type: 'button', text: '⬇ Export CSV' });
+  const btnDownloadTemplate = el('button', { id: 'btnDownloadTemplate', className: 'btn btn-ghost', type: 'button', text: '⬇ Template' });
+  const csvStatus = el('p', { id: 'csvStatus', className: 'muted-text' });
+  const csvDetails = el('details', { className: 'csv-details' }, [
+    el('summary', { className: 'csv-summary', text: 'Offline CSV Backup / Excel Import' }),
+    csvFileInput,
+    el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;' }, [btnImportCsv, btnExportQuizCsv, btnDownloadTemplate]),
+    csvStatus
+  ]);
+
+  const setsCard = el('section', { id: 'setsCard', className: 'card' }, [
     el('strong', { text: 'Question Sets (Library)' }),
     el('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:6px;' }, [
       questionSetsSelect,
@@ -81,20 +93,8 @@ export function buildHostDom(rootEl) {
         btnSaveSet
       ])
     ]),
-    setsStatus
-  ]);
-
-  const csvFileInput = el('input', { id: 'csvFileInput', type: 'file', accept: '.csv,text/csv' });
-  const btnImportCsv = el('button', { id: 'btnImportCsv', className: 'btn', type: 'button', text: '⬆ Import CSV' });
-  const btnExportQuizCsv = el('button', { id: 'btnExportQuizCsv', className: 'btn', type: 'button', text: '⬇ Export Quiz' });
-  const btnDownloadTemplate = el('button', { id: 'btnDownloadTemplate', className: 'btn btn-ghost', type: 'button', text: '⬇ Template' });
-  const csvStatus = el('p', { id: 'csvStatus', className: 'muted-text' });
-
-  const csvCard = el('section', { className: 'card' }, [
-    el('strong', { text: 'Quiz Backup & CSV' }),
-    el('div', { style: 'margin-top:8px;' }, [csvFileInput]),
-    el('div', { style: 'margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;' }, [btnImportCsv, btnExportQuizCsv, btnDownloadTemplate]),
-    csvStatus
+    setsStatus,
+    csvDetails
   ]);
 
   const qModeSelect = el('select', { id: 'qModeSelect' }, [
@@ -141,7 +141,7 @@ export function buildHostDom(rootEl) {
     el('div', { style: 'margin-top:8px;' }, [queueList])
   ]);
 
-  const sidebar = el('aside', { className: 'host-sidebar' }, [sessionCard, setsCard, csvCard, addQuestionCard, queueCard]);
+  const sidebar = el('aside', { className: 'host-sidebar' }, [sessionCard, setsCard, addQuestionCard, queueCard]);
 
   const stageQuestionPrompt = el('h2', { id: 'stageQuestionPrompt', style: 'margin:0;font-size:1.15rem;', text: 'Create or load a class session to begin.' });
   const btnModeCurrent = el('button', { id: 'btnModeCurrent', className: 'btn btn-primary', type: 'button', text: 'Current Q (X/Y)' });

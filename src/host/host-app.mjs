@@ -211,16 +211,24 @@ export async function initHostApp({
     dom.csvStatus.textContent = `Exported ${state.questions.length} question(s) to CSV backup.`;
   });
 
-  dom.btnImportCsv.addEventListener('click', async () => {
+  async function importSelectedCsvFile() {
     if (!state.session) { dom.csvStatus.textContent = 'Create or load a session first.'; return; }
     const file = dom.csvFileInput.files?.[0];
-    if (!file) { dom.csvStatus.textContent = 'Select a CSV file first.'; return; }
+    if (!file) return;
     const parsed = parseQuestionsCsv(await file.text());
     if (!parsed.ok) { dom.csvStatus.textContent = parsed.errors[0]; return; }
     const { error } = await sb.rpc('import_graded_questions_bulk', { p_session_id: state.session.id, p_host_token: state.hostToken, p_items: parsed.questions });
     dom.csvStatus.textContent = error ? error.message : `Imported ${parsed.questions.length} questions.`;
+    try { dom.csvFileInput.value = ''; } catch {}
     if (!error) await refreshAll();
+  }
+
+  dom.btnImportCsv.addEventListener('click', async () => {
+    if (!state.session) { dom.csvStatus.textContent = 'Create or load a session first.'; return; }
+    if (dom.csvFileInput.files?.[0]) { await importSelectedCsvFile(); return; }
+    dom.csvFileInput.click?.();
   });
+  dom.csvFileInput.addEventListener('change', () => importSelectedCsvFile());
 
   dom.qModeSelect.addEventListener('change', () => {
     const isMcq = dom.qModeSelect.value === 'mcq';
