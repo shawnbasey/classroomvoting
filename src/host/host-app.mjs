@@ -1,8 +1,10 @@
 /** Host console runtime: workspace auth, saved sets, CSV queue import, and live stage orchestration. */
 import { CSV_TEMPLATE, DEFAULT_2D_LABELS } from '../shared/constants.mjs';
 import { formatAttendanceCsv, formatQuestionsCsv, parseQuestionsCsv } from '../shared/csv.mjs';
-import { loadClassroomConfig, loadHostAccessKey } from '../shared/config-loader.mjs';
+import { loadClassroomConfig } from '../shared/config-loader.mjs';
+import { mountBugReporter } from '../shared/bug-reporter.mjs';
 import { deriveHostToken, generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../shared/crypto.mjs';
+import { performHostSignOut, resolveHostSession } from './host-auth.mjs';
 import { buildHostDom } from './host-dom.mjs';
 import {
   buildQuestionConfig, createConfirmModalController, downloadTextFile, renderMcqResults, renderQueueList,
@@ -12,14 +14,27 @@ import { attachQrDrag } from './host-qr-drag.mjs';
 import { createSetsController } from './host-sets.mjs';
 import { createStageRenderer } from './host-stage-d3.mjs';
 
-export async function initHostApp({
-  createSupabaseClient, forceSimulation, forceX, forceY, forceCollide, forceLink,
-  renderQrToCanvas, joinBaseUrl, rootEl
-} = {}) {
-  const mount = rootEl || document.getElementById('hostApp') || document.body;
+export async function initHostApp(opts = {}) {
+  const mount = opts.rootEl || document.getElementById('hostApp') || document.body;
+  const cfg = await loadClassroomConfig();
+  const sb = opts.createSupabaseClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  let teacherEmail = '';
+  if (globalThis.document?.body) mountBugReporter({ sb, getEmail: () => teacherEmail });
+  await resolveHostSession({
+    sb,
+    rootEl: mount,
+    onReady: async (authCtx) => {
+      teacherEmail = authCtx.email || '';
+      await bootHostWorkspace({ ...opts, mount, sb, authCtx });
+    }
+  });
+}
+
+async function bootHostWorkspace({ mount, sb, authCtx, forceSimulation, forceX, forceY, forceCollide, forceLink, renderQrToCanvas, joinBaseUrl }) {
+  const { hostAccessKey, email, isAdmin, authMode } = authCtx;
   const dom = buildHostDom(mount);
-  const [cfg, hostAccessKey] = await Promise.all([loadClassroomConfig(), loadHostAccessKey()]);
-  const sb = createSupabaseClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  if (email && dom.teacherEmailBadge) { dom.teacherEmailBadge.textContent = email; dom.teacherEmailBadge.classList.remove('hidden'); }
+  if (isAdmin && dom.linkAdminConsole) dom.linkAdminConsole.classList.remove('hidden');
 
   attachQrDrag(dom.qrFloating, dom.stageCanvasWrap);
 
@@ -197,10 +212,7 @@ export async function initHostApp({
     });
   });
 
-  dom.btnSignOut.addEventListener('click', async () => {
-    await fetch('/api/classroom/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'classroom-auth' } }).catch(() => {});
-    window.location.reload();
-  });
+  dom.btnSignOut.addEventListener('click', () => performHostSignOut(sb, authMode));
 
   dom.btnLobby.addEventListener('click', () => updateSessionState('LOBBY', state.session?.current_question_id ?? null));
   dom.btnOpenVoting.addEventListener('click', () => { const qId = state.session?.current_question_id || state.questions[0]?.id || null; if (qId) updateSessionState('VOTING', qId); });

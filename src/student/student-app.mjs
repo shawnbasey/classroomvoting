@@ -2,6 +2,7 @@
 import { AVATARS, DEFAULT_2D_LABELS } from '../shared/constants.mjs';
 import { gridXYToPercent, pointerToGridXY } from '../shared/clustering.mjs';
 import { loadClassroomConfig } from '../shared/config-loader.mjs';
+import { mountBugReporter } from '../shared/bug-reporter.mjs';
 import { isValidRoomCode, normalizeRoomCode } from '../shared/crypto.mjs';
 import {
   applyAvatarSelection, buildStudentDom, getClientToken,
@@ -13,6 +14,7 @@ export async function initStudentApp({ createSupabaseClient, rootEl } = {}) {
   const dom = buildStudentDom(mount);
   const cfg = await loadClassroomConfig();
   const sb = createSupabaseClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  if (globalThis.document?.body) mountBugReporter({ sb, getEmail: () => '' });
   const clientToken = getClientToken();
 
   const state = {

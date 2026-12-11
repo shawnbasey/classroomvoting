@@ -8,6 +8,9 @@ function el(tag, attrs = {}, children = []) {
     else if (k === 'text') node.textContent = v;
     else if (k === 'type' || k === 'id' || k === 'placeholder' || k === 'maxLength') {
       node[k] = v;
+    } else if (k === 'href') {
+      node.href = v;
+      node.setAttribute('href', v);
     } else {
       node.setAttribute(k, v);
     }
@@ -33,12 +36,18 @@ export function buildStudentDom(rootEl) {
   });
   const roomContinueBtn = el('button', { id: 'roomContinueBtn', className: 'btn btn-primary', type: 'button', text: 'Continue' });
   const roomError = el('p', { id: 'roomError', className: 'error-text hidden' });
+  const teacherLink = el('a', {
+    href: '/classroom/voting/host',
+    className: 'muted-text student-teacher-link',
+    text: 'Teacher? Open Instructor Console →'
+  });
   const viewRoom = el('section', { id: 'viewRoom', className: 'card' }, [
     el('h1', { text: 'ClassPulse Join' }),
     el('p', { className: 'muted-text', text: 'Enter the 4-character room code shown on the screen.' }),
     roomCodeInput,
     el('div', { style: 'margin-top:12px;display:flex;justify-content:flex-end;' }, [roomContinueBtn]),
-    roomError
+    roomError,
+    el('div', { className: 'student-teacher-footer' }, [teacherLink])
   ]);
 
   // View 2: Profile

@@ -120,3 +120,22 @@
   .host-sidebar { border-right: none; border-bottom: 1px solid var(--border); }
   .stage-canvas-wrap { min-height: 420px; }
 }
+
+/* Auth Gate & Admin Console */
+.auth-gate-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.auth-gate-card { width: min(480px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.auth-gate-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.auth-notice { margin: 0; padding: 10px 12px; border-radius: 8px; background: rgba(251, 191, 36, 0.14); border: 1px solid #fbbf24; color: #fde68a; font-size: 0.85rem; }
+.auth-step, .auth-fields { display: flex; flex-direction: column; gap: 10px; }
+.auth-google-btn { width: 100%; }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.auth-divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.78rem; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.auth-consent-row { display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: var(--muted); line-height: 1.35; cursor: pointer; }
+.auth-checkbox { width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; }
+
+.admin-shell { max-width: 1120px; margin: 0 auto; padding: 20px 16px 72px; }
+.admin-dashboard { display: flex; flex-direction: column; gap: 16px; }
+.admin-header-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.admin-header-row, .admin-header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.admin-table-wrap { overflow-x: auto; }

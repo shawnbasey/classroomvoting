@@ -45,13 +45,16 @@ export function buildHostDom(rootEl) {
   const classTitleInput = el('input', { id: 'classTitleInput', type: 'text', placeholder: 'Class name, e.g. "Intro to Marketing"' });
   const btnNewSession = el('button', { id: 'btnNewSession', className: 'btn btn-primary', type: 'button', text: '+ Create Class Room' });
   const btnSignOut = el('button', { id: 'btnSignOut', className: 'btn btn-ghost', type: 'button', text: 'Sign Out' });
+  const linkAdminConsole = el('a', { id: 'linkAdminConsole', className: 'btn btn-ghost hidden', href: '/classroom/admin', text: '⚙ Admin' });
+  const teacherEmailBadge = el('p', { id: 'teacherEmailBadge', className: 'helper-caption hidden', style: 'margin:0 0 6px;' });
   const sessionError = el('p', { id: 'sessionError', className: 'error-text hidden' });
 
   const sessionCard = el('section', { className: 'card' }, [
-    el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;' }, [
+    el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;' }, [
       el('strong', { text: 'Class Rooms' }),
-      btnSignOut
+      el('div', { style: 'display:flex;align-items:center;gap:4px;' }, [linkAdminConsole, btnSignOut])
     ]),
+    teacherEmailBadge,
     el('div', { className: 'session-step' }, [
       recentRoomsSelect,
       el('div', { style: 'margin-top:6px;display:flex;gap:6px;' }, [resumeCodeInput, btnLoadSession])
@@ -224,7 +227,7 @@ export function buildHostDom(rootEl) {
   return {
     hostRoomBadge, hostStatusBadge, hostCountBadge,
     btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz,
-    btnNewSession, classTitleInput, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, sessionError,
+    btnNewSession, classTitleInput, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, linkAdminConsole, teacherEmailBadge, sessionError,
     setTitleInput, btnSaveSet, questionSetsSelect, btnLoadSet, btnDeleteSet, setsStatus,
     csvFileInput, btnImportCsv, btnExportQuizCsv, btnDownloadTemplate, csvStatus,
     qModeSelect, qPromptInput, qXMin, qXMax, qYMin, qYMax, q2dFields, qMcqOptions, qCorrectSelect, qMcqFields,

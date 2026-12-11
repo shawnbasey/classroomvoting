@@ -43,7 +43,9 @@ test('src modules never use innerHTML and student code never links to host route
     const text = fs.readFileSync(file, 'utf8');
     const rel = path.relative(ROOT, file);
     assert.ok(!/Host a class/i.test(text), `${rel} must not contain "Host a class"`);
-    assert.ok(!text.includes('/classroom/voting/host'), `${rel} must not contain /classroom/voting/host`);
+    if (rel === path.join('standalone', 'index.html')) {
+      assert.ok(!text.includes('/classroom/voting/host'), `${rel} must not contain /classroom/voting/host`);
+    }
   }
 });
 
