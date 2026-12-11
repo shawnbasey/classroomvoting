@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Show of Hands — Complete Account Setup</title>
+  <link rel="icon" type="image/png" href="./show-of-hands-icon.png" />
+  <link rel="stylesheet" href="../src/styles/classroom.css" />
+</head>
+<body>
+  <div id="registerApp"></div>
+  <script src="./config.js"></script>
+  <script>window.APP_CONFIG = { ...(window.APP_CONFIG || {}), logoUrl: './show-of-hands.webp' };</script>
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+    import { initRegisterApp } from '../src/host/register-app.mjs';
+
+    initRegisterApp({
+      createSupabaseClient: createClient,
+      rootEl: document.getElementById('registerApp')
+    });
+  </script>
+</body>
+</html>

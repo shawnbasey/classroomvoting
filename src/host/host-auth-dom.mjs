@@ -1,5 +1,6 @@
-/** DOM builder for the Show of Hands instructor authentication and newsletter unlock gate. */
+/** DOM builder for the Show of Hands instructor sign-in and newsletter verification gate. */
 import { getBrandLogoUrl, initClassroomTheme } from '../shared/theme.mjs';
+
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -45,8 +46,6 @@ export function buildHostAuthDom(rootEl) {
     text: 'Existing Google accounts may sign in; new signups are capped at 100 members.'
   });
 
-  const tabSignIn = el('button', { id: 'tabSignIn', className: 'btn btn-primary', type: 'button', text: 'Sign In' });
-  const tabSignUp = el('button', { id: 'tabSignUp', className: 'btn', type: 'button', text: 'Create Free Account' });
   const authEmailInput = el('input', {
     id: 'authEmailInput',
     type: 'email',
@@ -59,23 +58,6 @@ export function buildHostAuthDom(rootEl) {
     placeholder: 'Password (min 8 characters)',
     autocomplete: 'current-password'
   });
-
-  const newsletterConsentCheckbox = el('input', {
-    id: 'newsletterConsentCheckbox',
-    type: 'checkbox',
-    className: 'auth-checkbox'
-  });
-  const newsletterConsentWrap = el('label', {
-    id: 'newsletterConsentWrap',
-    className: 'auth-consent-row hidden',
-    for: 'newsletterConsentCheckbox'
-  }, [
-    newsletterConsentCheckbox,
-    el('span', {
-      text: 'Free Teacher Access: Subscribe me to the Saint Facetious newsletter (required for free account; existing subscribers unlock automatically).'
-    })
-  ]);
-
   const btnEmailAuthSubmit = el('button', {
     id: 'btnEmailAuthSubmit',
     className: 'btn btn-success',
@@ -84,32 +66,41 @@ export function buildHostAuthDom(rootEl) {
   });
   const authStatusMsg = el('p', { id: 'authStatusMsg', className: 'muted-text hidden' });
   const authErrorMsg = el('p', { id: 'authErrorMsg', className: 'error-text hidden' });
+  const linkGoToSignup = el('a', {
+    id: 'linkGoToSignup',
+    className: 'auth-footer-link',
+    href: '/classroom/voting/signup',
+    text: 'Sign Up →'
+  });
 
   const authStepSignin = el('div', { id: 'authStepSignin', className: 'auth-step' }, [
     btnGoogleAuth,
     googleAuthNote,
-    el('div', { className: 'auth-divider' }, [el('span', { text: 'or with email' })]),
-    el('div', { className: 'auth-tabs' }, [tabSignIn, tabSignUp]),
+    el('div', { className: 'auth-divider' }, [el('span', { text: 'or sign in with email' })]),
     el('div', { className: 'auth-fields' }, [
       authEmailInput,
       authPasswordInput,
-      newsletterConsentWrap,
       btnEmailAuthSubmit
     ]),
     authStatusMsg,
-    authErrorMsg
+    authErrorMsg,
+    el('p', { className: 'auth-footer-callout' }, [
+      el('span', { text: 'New to Show of Hands? ' }),
+      linkGoToSignup
+    ])
   ]);
 
-  const unlockNewsletterCheckbox = el('input', {
-    id: 'unlockNewsletterCheckbox',
-    type: 'checkbox',
-    className: 'auth-checkbox'
+  const linkNewsletterSignup = el('a', {
+    id: 'linkNewsletterSignup',
+    className: 'btn btn-primary',
+    href: '/classroom/voting/signup',
+    text: 'Go to Free Sign Up →'
   });
-  const btnUnlockNewsletter = el('button', {
-    id: 'btnUnlockNewsletter',
+  const btnCheckAgain = el('button', {
+    id: 'btnCheckAgain',
     className: 'btn btn-success',
     type: 'button',
-    text: 'Subscribe & Unlock Console →'
+    text: 'Check Again'
   });
   const btnAuthSignOutStep = el('button', {
     id: 'btnAuthSignOutStep',
@@ -120,17 +111,14 @@ export function buildHostAuthDom(rootEl) {
   const newsletterErrorMsg = el('p', { id: 'newsletterErrorMsg', className: 'error-text hidden' });
 
   const authStepNewsletter = el('div', { id: 'authStepNewsletter', className: 'auth-step hidden' }, [
-    el('h2', { style: 'margin:0 0 6px;font-size:1.1rem;', text: 'Newsletter Unlock' }),
+    el('h2', { style: 'margin:0 0 6px;font-size:1.1rem;', text: 'Newsletter Subscription Required' }),
     el('p', {
       className: 'muted-text',
-      text: "Almost in! Teacher's Tools is free for Saint Facetious newsletter subscribers."
+      text: 'Free access requires an active Show of Hands newsletter subscription. Sign up below or click the confirmation link in your email, then try again.'
     }),
-    el('label', { className: 'auth-consent-row', for: 'unlockNewsletterCheckbox' }, [
-      unlockNewsletterCheckbox,
-      el('span', { text: 'Subscribe me to the Saint Facetious newsletter for free instructor console access.' })
-    ]),
-    el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;' }, [
-      btnUnlockNewsletter,
+    el('div', { className: 'auth-actions-row' }, [
+      linkNewsletterSignup,
+      btnCheckAgain,
       btnAuthSignOutStep
     ]),
     newsletterErrorMsg
@@ -143,7 +131,7 @@ export function buildHostAuthDom(rootEl) {
           el('img', { src: getBrandLogoUrl(), alt: 'Show of Hands', width: 44, height: 44, className: 'brand-logo-md' }),
           el('div', {}, [
             el('h1', { style: 'margin:0;font-size:1.3rem;', text: 'Show of Hands — Instructor Console' }),
-            el('p', { className: 'muted-text', style: 'margin:4px 0 0;font-weight:400;', text: 'Free for Saint Facetious newsletter members.' })
+            el('p', { className: 'muted-text', style: 'margin:4px 0 0;font-weight:400;', text: 'Sign in with your confirmed teacher account.' })
           ])
         ]),
         seatStatusBadge
@@ -157,9 +145,9 @@ export function buildHostAuthDom(rootEl) {
   rootEl.appendChild(gate);
   return {
     gate, seatStatusBadge, authFullNotice, authStepSignin,
-    btnGoogleAuth, googleAuthNote, tabSignIn, tabSignUp,
-    authEmailInput, authPasswordInput, newsletterConsentWrap, newsletterConsentCheckbox,
-    btnEmailAuthSubmit, authStatusMsg, authErrorMsg,
-    authStepNewsletter, unlockNewsletterCheckbox, btnUnlockNewsletter, btnAuthSignOutStep, newsletterErrorMsg
+    btnGoogleAuth, googleAuthNote,
+    authEmailInput, authPasswordInput, btnEmailAuthSubmit,
+    authStatusMsg, authErrorMsg, linkGoToSignup,
+    authStepNewsletter, linkNewsletterSignup, btnCheckAgain, btnAuthSignOutStep, newsletterErrorMsg
   };
 }

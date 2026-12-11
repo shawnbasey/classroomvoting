@@ -133,6 +133,21 @@
 .auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .auth-consent-row { display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: var(--muted); line-height: 1.35; cursor: pointer; }
 .auth-checkbox { width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; }
+.auth-actions-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.auth-footer-callout {
+  margin: 6px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-align: center;
+}
+.auth-footer-link { color: var(--accent); font-weight: 600; text-decoration: none; }
+.auth-footer-link:hover { text-decoration: underline; }
+.signup-intro { margin: 0; font-size: 0.9rem; line-height: 1.45; color: var(--muted); }
+.signup-cta-wrap { padding-top: 10px; border-top: 1px solid var(--border); }
+.signup-cta-btn { width: 100%; white-space: normal; text-align: center; line-height: 1.35; padding: 11px 14px; }
+.auth-input-locked { opacity: 0.82; cursor: not-allowed; background: var(--panel-alt); }
 
 .admin-shell { max-width: 1120px; margin: 0 auto; padding: 20px 16px 72px; }
 .admin-dashboard { display: flex; flex-direction: column; gap: 16px; }

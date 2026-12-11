@@ -92,25 +92,26 @@ test('supabase_teacher_auth.sql defines 100-seat cap trigger, RLS, subscription 
   assert.match(sql, /p_target_user_id = auth\.uid\(\)/i);
 });
 
-test('Host Auth UI supports Google OAuth, 100/100 cap gating, newsletter consent, NEEDS_NEWSLETTER_CONSENT unlock, and READY boot', async () => {
+test('Host Auth UI is Sign-In only, links to signup, and handles NEEDS_NEWSLETTER_SUBSCRIPTION -> btnCheckAgain -> READY', async () => {
   const env = createDomEnv();
   try {
     const oauthCalls = [];
     const accessCalls = [];
     const rpcs = [];
+    let nextStatus = 'NEEDS_NEWSLETTER_SUBSCRIPTION';
     globalThis.fetch = async (url, init) => {
       if (url === '/api/classroom/teacher-access') {
         const body = JSON.parse(init.body);
         accessCalls.push({ auth: init.headers.Authorization, body });
-        if (!body.subscribeNewsletter) {
-          return { ok: true, status: 200, json: async () => ({ ok: true, status: 'NEEDS_NEWSLETTER_CONSENT', email: 'new@school.edu', isAdmin: false }) };
+        if (nextStatus === 'NEEDS_NEWSLETTER_SUBSCRIPTION') {
+          return { ok: true, status: 200, json: async () => ({ ok: true, status: 'NEEDS_NEWSLETTER_SUBSCRIPTION', email: 'new@school.edu', isAdmin: false }) };
         }
         return { ok: true, status: 200, json: async () => ({ ok: true, status: 'READY', email: 'new@school.edu', isAdmin: true, hostKey: 'a'.repeat(64) }) };
       }
       return { ok: true, status: 200, json: async () => ({}) };
     };
 
-    // Case 1: Beta Full (100/100) disables signup tab while keeping sign in and Google OAuth enabled
+    // Case 1: Beta Full (100/100) Sign-In only, no tabSignUp, linkGoToSignup -> /classroom/voting/signup
     const fullMount = document.createElement('div');
     env.root.appendChild(fullMount);
     const fullSb = {
@@ -118,7 +119,7 @@ test('Host Auth UI supports Google OAuth, 100/100 cap gating, newsletter consent
         getSession: async () => ({ data: { session: null } }),
         signInWithOAuth: async (opts) => { oauthCalls.push(opts); return { data: {}, error: null }; },
         signInWithPassword: async () => ({ data: { session: null }, error: { message: 'Invalid login' } }),
-        signUp: async () => { throw new Error('signUp must not run when full'); }
+        signUp: async () => { throw new Error('signUp must not run on host sign-in page'); }
       },
       rpc: async (fn) => {
         if (fn === 'get_classroom_seat_status') return { data: { seats_taken: 100, seats_max: 100, signups_open: true, is_full: true }, error: null };
@@ -127,20 +128,26 @@ test('Host Auth UI supports Google OAuth, 100/100 cap gating, newsletter consent
     };
     await initHostApp({ createSupabaseClient: () => fullSb, ...makeD3(), rootEl: fullMount });
     assert.equal(fullMount.querySelector('#seatStatusBadge').textContent, 'BETA SEATS: 100 / 100 CLAIMED');
-    assert.equal(fullMount.querySelector('#tabSignUp').disabled, true);
+    assert.equal(fullMount.querySelector('#tabSignUp'), null);
+    assert.equal(fullMount.querySelector('#tabSignIn'), null);
+    assert.equal(fullMount.querySelector('#newsletterConsentWrap'), null);
+    assert.equal(fullMount.querySelector('#newsletterConsentCheckbox'), null);
+    assert.equal(fullMount.querySelector('#linkGoToSignup').getAttribute('href'), '/classroom/voting/signup');
     assert.equal(fullMount.querySelector('#authFullNotice').classList.contains('hidden'), false);
+
+    fullMount.querySelector('#authEmailInput').value = 'prof@school.edu';
+    fullMount.querySelector('#authPasswordInput').value = 'supersecret123';
+    await fullMount.querySelector('#btnEmailAuthSubmit').click();
+    assert.match(fullMount.querySelector('#authErrorMsg').textContent, /Invalid login/);
+
     await fullMount.querySelector('#btnGoogleAuth').click();
     assert.equal(oauthCalls[0].provider, 'google');
     assert.equal(oauthCalls[0].options.redirectTo, 'https://www.saintfacetious.com/classroom/voting/host');
 
-    // Case 2: Signup requires newsletter consent, then OAuth session hits NEEDS_NEWSLETTER_CONSENT -> READY workspace boot
-    const openMount = document.createElement('div');
-    env.root.appendChild(openMount);
-    let sessionObj = null;
+    // Case 2: OAuth session hits NEEDS_NEWSLETTER_SUBSCRIPTION -> btnCheckAgain -> READY
     const openSb = {
       auth: {
-        getSession: async () => ({ data: { session: sessionObj } }),
-        signUp: async ({ email }) => ({ data: { session: { access_token: 'jwt-token-1234567890', user: { email } } }, error: null }),
+        getSession: async () => ({ data: { session: { access_token: 'oauth-jwt-token-123456' } } }),
         signInWithPassword: async () => ({ data: { session: { access_token: 'jwt-token-1234567890' } }, error: null }),
         signOut: async () => ({ error: null })
       },
@@ -150,22 +157,18 @@ test('Host Auth UI supports Google OAuth, 100/100 cap gating, newsletter consent
         return { data: [], error: null };
       }
     };
-    await initHostApp({ createSupabaseClient: () => openSb, ...makeD3(), rootEl: openMount });
-    await openMount.querySelector('#tabSignUp').click();
-    openMount.querySelector('#authEmailInput').value = 'prof@school.edu';
-    openMount.querySelector('#authPasswordInput').value = 'supersecret123';
-    await openMount.querySelector('#btnEmailAuthSubmit').click();
-    assert.match(openMount.querySelector('#authErrorMsg').textContent, /Newsletter subscription is required/i);
-
-    // Existing OAuth session needing newsletter consent
     const oauthMount = document.createElement('div');
     env.root.appendChild(oauthMount);
-    sessionObj = { access_token: 'oauth-jwt-token-123456' };
     await initHostApp({ createSupabaseClient: () => openSb, ...makeD3(), rootEl: oauthMount });
+    assert.equal(oauthMount.querySelector('#authStepSignin').classList.contains('hidden'), true);
     assert.equal(oauthMount.querySelector('#authStepNewsletter').classList.contains('hidden'), false);
-    oauthMount.querySelector('#unlockNewsletterCheckbox').checked = true;
-    await oauthMount.querySelector('#btnUnlockNewsletter').click();
-    assert.equal(accessCalls.at(-1).body.subscribeNewsletter, true);
+    assert.equal(oauthMount.querySelector('#linkNewsletterSignup').getAttribute('href'), '/classroom/voting/signup');
+    assert.deepEqual(accessCalls[0].body, {});
+    assert.equal('subscribeNewsletter' in accessCalls[0].body, false);
+
+    nextStatus = 'READY';
+    await oauthMount.querySelector('#btnCheckAgain').click();
+    assert.deepEqual(accessCalls.at(-1).body, {});
     assert.ok(rpcs.some((r) => r.fn === 'register_my_teacher_workspace'));
     assert.equal(oauthMount.querySelector('#linkAdminConsole').classList.contains('hidden'), false);
     assert.equal(oauthMount.querySelector('#teacherEmailBadge').textContent, 'new@school.edu');

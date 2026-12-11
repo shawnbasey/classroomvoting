@@ -1,4 +1,4 @@
-/** Teacher Supabase Auth + Google OAuth + Sendy newsletter gate controller for host console. */
+/** Teacher Supabase Auth + Google OAuth + newsletter subscription gate controller for host console. */
 import { loadHostAccessKey } from '../shared/config-loader.mjs';
 import { deriveOwnerPinHash } from '../shared/crypto.mjs';
 import { buildHostAuthDom } from './host-auth-dom.mjs';
@@ -9,7 +9,7 @@ function setMsg(el, msg) {
   el.classList.toggle('hidden', !msg);
 }
 
-async function requestTeacherAccess(accessToken, subscribeNewsletter) {
+async function requestTeacherAccess(accessToken) {
   const res = await fetch('/api/classroom/teacher-access', {
     method: 'POST',
     credentials: 'same-origin',
@@ -18,7 +18,7 @@ async function requestTeacherAccess(accessToken, subscribeNewsletter) {
       'X-Requested-With': 'classroom-auth',
       Authorization: `Bearer ${accessToken}`
     },
-    body: JSON.stringify({ subscribeNewsletter: Boolean(subscribeNewsletter) })
+    body: JSON.stringify({})
   });
   let data = null;
   try { data = await res.json(); } catch {}
@@ -48,22 +48,10 @@ export async function resolveHostSession({ sb, rootEl, onReady }) {
   }
 
   const dom = buildHostAuthDom(rootEl);
-  let mode = 'signin';
   let seatStatus = { seats_taken: 0, seats_max: 100, signups_open: true, is_full: false };
   let authInFlight = false;
   let unlocked = false;
   let activeAccessToken = '';
-
-  function syncModeUi() {
-    const isSignUp = mode === 'signup' && !seatStatus.is_full;
-    if (mode === 'signup' && seatStatus.is_full) mode = 'signin';
-    dom.tabSignIn.className = `btn${!isSignUp ? ' btn-primary' : ''}`;
-    dom.tabSignUp.className = `btn${isSignUp ? ' btn-primary' : ''}`;
-    dom.newsletterConsentWrap.classList.toggle('hidden', !isSignUp);
-    dom.btnEmailAuthSubmit.textContent = isSignUp ? 'Create Free Account' : 'Sign In';
-    setMsg(dom.authErrorMsg, '');
-    setMsg(dom.authStatusMsg, '');
-  }
 
   async function completeUnlock(accessData) {
     if (unlocked) return;
@@ -82,10 +70,10 @@ export async function resolveHostSession({ sb, rootEl, onReady }) {
     });
   }
 
-  async function exchangeAccessToken(accessToken, subscribeNewsletter, errorTarget = dom.authErrorMsg) {
+  async function exchangeAccessToken(accessToken, errorTarget = dom.authErrorMsg) {
     activeAccessToken = accessToken;
-    const accessData = await requestTeacherAccess(accessToken, subscribeNewsletter);
-    if (accessData.status === 'NEEDS_NEWSLETTER_CONSENT') {
+    const accessData = await requestTeacherAccess(accessToken);
+    if (accessData.status === 'NEEDS_NEWSLETTER_SUBSCRIPTION') {
       dom.authStepSignin.classList.add('hidden');
       dom.authStepNewsletter.classList.remove('hidden');
       setMsg(dom.newsletterErrorMsg, '');
@@ -108,18 +96,8 @@ export async function resolveHostSession({ sb, rootEl, onReady }) {
 
   dom.seatStatusBadge.textContent = `BETA SEATS: ${seatStatus.seats_taken ?? 0} / ${seatStatus.seats_max ?? 100} CLAIMED`;
   if (seatStatus.is_full) {
-    dom.tabSignUp.disabled = true;
     dom.authFullNotice.classList.remove('hidden');
-    mode = 'signin';
   }
-  syncModeUi();
-
-  dom.tabSignIn.addEventListener('click', () => { mode = 'signin'; syncModeUi(); });
-  dom.tabSignUp.addEventListener('click', () => {
-    if (seatStatus.is_full) return;
-    mode = 'signup';
-    syncModeUi();
-  });
 
   dom.btnGoogleAuth.addEventListener('click', async () => {
     if (authInFlight) return;
@@ -146,26 +124,17 @@ export async function resolveHostSession({ sb, rootEl, onReady }) {
     const password = dom.authPasswordInput.value || '';
     if (!email || !email.includes('@')) { setMsg(dom.authErrorMsg, 'Enter a valid email address.'); return; }
     if (password.length < 8) { setMsg(dom.authErrorMsg, 'Password must be at least 8 characters.'); return; }
-    if (mode === 'signup') {
-      if (seatStatus.is_full) { setMsg(dom.authErrorMsg, 'Beta is full (100/100 members).'); return; }
-      if (!dom.newsletterConsentCheckbox.checked) {
-        setMsg(dom.authErrorMsg, 'Newsletter subscription is required for a free teacher account.');
-        return;
-      }
-    }
     authInFlight = true;
     dom.btnEmailAuthSubmit.disabled = true;
     try {
-      const res = mode === 'signup'
-        ? await sb.auth.signUp({ email, password })
-        : await sb.auth.signInWithPassword({ email, password });
+      const res = await sb.auth.signInWithPassword({ email, password });
       if (res?.error) { setMsg(dom.authErrorMsg, res.error.message); return; }
       const token = res?.data?.session?.access_token;
       if (!token) {
         setMsg(dom.authStatusMsg, 'Check your email to confirm your account, then sign in.');
         return;
       }
-      await exchangeAccessToken(token, mode === 'signup');
+      await exchangeAccessToken(token);
     } catch (err) {
       setMsg(dom.authErrorMsg, err?.message || 'Authentication failed.');
     } finally {
@@ -174,22 +143,18 @@ export async function resolveHostSession({ sb, rootEl, onReady }) {
     }
   });
 
-  dom.btnUnlockNewsletter.addEventListener('click', async () => {
+  dom.btnCheckAgain.addEventListener('click', async () => {
     if (authInFlight || !activeAccessToken) return;
     setMsg(dom.newsletterErrorMsg, '');
-    if (!dom.unlockNewsletterCheckbox.checked) {
-      setMsg(dom.newsletterErrorMsg, 'Please check the newsletter consent box to unlock access.');
-      return;
-    }
     authInFlight = true;
-    dom.btnUnlockNewsletter.disabled = true;
+    dom.btnCheckAgain.disabled = true;
     try {
-      await exchangeAccessToken(activeAccessToken, true, dom.newsletterErrorMsg);
+      await exchangeAccessToken(activeAccessToken, dom.newsletterErrorMsg);
     } catch (err) {
       setMsg(dom.newsletterErrorMsg, err?.message || 'Unable to verify newsletter subscription.');
     } finally {
       authInFlight = false;
-      dom.btnUnlockNewsletter.disabled = false;
+      dom.btnCheckAgain.disabled = false;
     }
   });
 
@@ -199,7 +164,7 @@ export async function resolveHostSession({ sb, rootEl, onReady }) {
   const initialToken = sessionRes?.session?.access_token;
   if (initialToken) {
     try {
-      await exchangeAccessToken(initialToken, false);
+      await exchangeAccessToken(initialToken);
     } catch (err) {
       setMsg(dom.authErrorMsg, err?.message || 'Session expired. Please sign in again.');
     }
