@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildHostDom } from '../src/host/host-dom.mjs';
+import { buildHostAuthDom } from '../src/host/host-auth-dom.mjs';
+import { buildStudentDom } from '../src/student/student-dom.mjs';
+import { buildAdminDom } from '../src/admin/admin-dom.mjs';
+import { DEFAULT_CLASSROOM_THEME, THEME_STORAGE_KEY, initClassroomTheme } from '../src/shared/theme.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+
+function createThemeDomEnv() {
+  class FakeEl {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase(); this.children = []; this.style = {}; this.attrs = new Map();
+      this.listeners = new Map(); this.className = ''; this.id = ''; this.value = ''; this.textContent = '';
+    }
+    setAttribute(k, v) { const s = String(v); this.attrs.set(k, s); if (k === 'id') this.id = s; }
+    getAttribute(k) { return k === 'id' ? this.id : (this.attrs.get(k) ?? null); }
+    appendChild(c) { this.children.push(c); return c; }
+    append(...nodes) { for (const n of nodes) if (n) this.children.push(n); }
+    replaceChildren(...nodes) { this.children = nodes.filter(Boolean); }
+    addEventListener(t, fn) { this.listeners.set(t, [...(this.listeners.get(t) || []), fn]); }
+    async dispatch(t, evt = {}) { for (const fn of this.listeners.get(t) || []) await fn({ target: this, ...evt }); }
+    findAll(pred, out = []) { for (const c of this.children) { if (pred(c)) out.push(c); c.findAll?.(pred, out); } return out; }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    querySelectorAll(sel) {
+      if (sel.startsWith('#')) return this.findAll((n) => n.id === sel.slice(1));
+      return this.findAll((n) => n.tagName === sel.toUpperCase());
+    }
+  }
+  const store = new Map();
+  const prev = { document: globalThis.document, localStorage: globalThis.localStorage, APP_CONFIG: globalThis.APP_CONFIG };
+  const docEl = { dataset: {} };
+  const body = new FakeEl('body');
+  globalThis.document = {
+    documentElement: docEl, body,
+    createElement: (t) => new FakeEl(t), createElementNS: (_ns, t) => new FakeEl(t),
+    getElementById: (id) => body.querySelector(`#${id}`)
+  };
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  delete globalThis.APP_CONFIG;
+  return {
+    root: body, docEl, store,
+    restore: () => Object.entries(prev).forEach(([k, v]) => { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; })
+  };
+}
+
+test('all DOM builders render Show of Hands branding, logo, and no visible ClassPulse headings', () => {
+  const env = createThemeDomEnv();
+  try {
+    for (const buildFn of [buildHostDom, buildHostAuthDom, buildStudentDom, buildAdminDom]) {
+      const mount = document.createElement('div');
+      buildFn(mount);
+      const imgs = mount.querySelectorAll('img');
+      assert.ok(imgs.length >= 1, 'Expected Show of Hands logo <img>');
+      assert.equal(imgs[0].getAttribute('src'), '/brand/show-of-hands.webp');
+      assert.equal(imgs[0].getAttribute('alt'), 'Show of Hands');
+      const allText = mount.findAll(() => true).map((n) => n.textContent || '').join(' ');
+      assert.match(allText, /Show of Hands/);
+      assert.ok(!/ClassPulse/i.test(allText), `Unexpected ClassPulse text in ${buildFn.name}`);
+    }
+
+    globalThis.APP_CONFIG = { logoUrl: './show-of-hands.webp' };
+    const standaloneMount = document.createElement('div');
+    buildHostDom(standaloneMount);
+    assert.equal(standaloneMount.querySelectorAll('img')[0].getAttribute('src'), './show-of-hands.webp');
+  } finally { env.restore(); }
+});
+
+test('host theme selector defaults to risograph, persists soh_theme, and restores across views', async () => {
+  const env = createThemeDomEnv();
+  try {
+    const hostMount = document.createElement('div');
+    const hostDom = buildHostDom(hostMount);
+    assert.equal(env.docEl.dataset.classroomTheme, DEFAULT_CLASSROOM_THEME);
+    assert.equal(hostDom.themeSelect.value, 'risograph');
+
+    for (const theme of ['chalkboard', 'bauhaus', 'risograph']) {
+      hostDom.themeSelect.value = theme;
+      await hostDom.themeSelect.dispatch('change');
+      assert.equal(env.docEl.dataset.classroomTheme, theme);
+      assert.equal(env.store.get(THEME_STORAGE_KEY), theme);
+    }
+
+    hostDom.themeSelect.value = 'chalkboard';
+    await hostDom.themeSelect.dispatch('change');
+    env.docEl.dataset.classroomTheme = '';
+    const studentMount = document.createElement('div');
+    buildStudentDom(studentMount);
+    assert.equal(env.docEl.dataset.classroomTheme, 'chalkboard');
+
+    assert.equal(initClassroomTheme(), 'chalkboard');
+  } finally { env.restore(); }
+});
+
+test('classroom-themes.css defines all 3 themes and classroom.css imports it', () => {
+  const mainCss = fs.readFileSync(path.join(ROOT, 'src', 'styles', 'classroom.css'), 'utf8');
+  const themesCss = fs.readFileSync(path.join(ROOT, 'src', 'styles', 'classroom-themes.css'), 'utf8');
+  const hostCss = fs.readFileSync(path.join(ROOT, 'src', 'styles', 'classroom-host.css'), 'utf8');
+  assert.match(mainCss, /@import\s+['"]\.\/classroom-themes\.css['"];/);
+  for (const t of ['risograph', 'chalkboard', 'bauhaus']) {
+    assert.match(themesCss, new RegExp(`:root\\[data-classroom-theme="${t}"\\]`));
+  }
+  assert.match(hostCss, /var\(--sidebar-bg/);
+  assert.match(hostCss, /var\(--stage-bg/);
+});

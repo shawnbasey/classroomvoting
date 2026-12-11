@@ -1,0 +1,125 @@
+/* Brand lockup helpers and 3 selectable themes for Show of Hands */
+.brand-lockup { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.brand-logo-sm, .brand-logo-md { display: block; object-fit: contain; flex-shrink: 0; }
+.theme-select { width: auto; padding: 6px 10px; font-size: 0.85rem; }
+
+/* 1. Risograph Printshop — Warm Paper + Screenprint Ink */
+:root[data-classroom-theme="risograph"] {
+  --bg: #F3EBD8;
+  --panel: #FAF5E8;
+  --panel-alt: #E8DEC6;
+  --border: #1F1A14;
+  --text: #1F1A14;
+  --muted: #544A3D;
+  --accent: #0D4CD8;
+  --success: #15803D;
+  --danger: #DF1F26;
+  --warn: #D97706;
+  --sidebar-bg: #EFE5CE;
+  --stage-bg: #FAF5E8;
+}
+
+:root[data-classroom-theme="risograph"] .card {
+  border-width: 1.5px;
+  box-shadow: 3px 3px 0 rgba(31, 26, 20, 0.85);
+}
+
+:root[data-classroom-theme="risograph"] .auth-notice {
+  background: #FEF3C7;
+  border-color: #1F1A14;
+  color: #1F1A14;
+}
+
+:root[data-classroom-theme="risograph"] .queue-item.active {
+  background: #FFD100;
+  color: #1F1A14;
+  border-color: #1F1A14;
+}
+
+:root[data-classroom-theme="risograph"] .pad-box {
+  background: radial-gradient(circle at center, #FAF5E8 0%, #E8DEC6 100%);
+}
+
+/* 2. Chalkboard Overprint — Dark Lecture Stage + Logo Primary Glow */
+:root[data-classroom-theme="chalkboard"] {
+  --bg: #11151E;
+  --panel: #1B2230;
+  --panel-alt: #252F42;
+  --border: #2E3A4F;
+  --text: #F8FAFC;
+  --muted: #94A3B8;
+  --accent: #3B82F6;
+  --success: #22C55E;
+  --danger: #F43F5E;
+  --warn: #FACC15;
+  --sidebar-bg: #141924;
+  --stage-bg: #0C0F17;
+}
+
+:root[data-classroom-theme="chalkboard"] .pad-box {
+  background: radial-gradient(circle at center, #1B2230 0%, #0C0F17 100%);
+}
+
+:root[data-classroom-theme="chalkboard"] .queue-item.active {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: var(--accent);
+  color: #F8FAFC;
+}
+
+/* 3. Bauhaus Daylight Pop — Gallery White + Primary Blocks */
+:root[data-classroom-theme="bauhaus"] {
+  --bg: #EEF2F8;
+  --panel: #FFFFFF;
+  --panel-alt: #F1F5F9;
+  --border: #CBD5E1;
+  --text: #0F172A;
+  --muted: #475569;
+  --accent: #0D4CD8;
+  --success: #16A34A;
+  --danger: #E41920;
+  --warn: #D97706;
+  --sidebar-bg: #F8FAFC;
+  --stage-bg: #FFFFFF;
+}
+
+:root[data-classroom-theme="bauhaus"] .pad-box {
+  background: radial-gradient(circle at center, #FFFFFF 0%, #E2E8F0 100%);
+}
+
+:root[data-classroom-theme="bauhaus"] .queue-item.active {
+  background: #DBEAFE;
+  color: #0F172A;
+  border-color: #0D4CD8;
+}
+
+:root[data-classroom-theme="bauhaus"] .auth-notice {
+  background: #FEF3C7;
+  border-color: #D97706;
+  color: #78350F;
+}
+
+:root[data-classroom-theme="bauhaus"] .mcq-btn:nth-child(4n+1) .mcq-letter { background: #E41920; color: #FFFFFF; }
+:root[data-classroom-theme="bauhaus"] .mcq-btn:nth-child(4n+2) .mcq-letter { background: #0D4CD8; color: #FFFFFF; }
+:root[data-classroom-theme="bauhaus"] .mcq-btn:nth-child(4n+3) .mcq-letter { background: #FFD100; color: #1F1A14; }
+:root[data-classroom-theme="bauhaus"] .mcq-btn:nth-child(4n+4) .mcq-letter { background: #16A34A; color: #FFFFFF; }
+
+/* Shared Light-Theme Contrast & SVG Stage Overrides */
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) #clusterSvg text { fill: var(--muted); }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) #clusterSvg g text:last-child { fill: var(--text); font-weight: 600; }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) #clusterSvg circle { fill: var(--panel); }
+
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) :is(input, select, textarea) { background: #FFFFFF; color: var(--text); }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .btn:hover:not(:disabled) { background: var(--panel-alt); filter: brightness(0.95); }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .btn-primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .btn-primary:hover:not(:disabled) { background: #0A3DB0; color: #FFFFFF; }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .btn-success { background: var(--success); border-color: var(--success); color: #FFFFFF; }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .btn-success:hover:not(:disabled) { background: #15803D; color: #FFFFFF; }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .btn-danger { background: var(--danger); border-color: var(--danger); color: #FFFFFF; }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .btn-danger:hover:not(:disabled) { background: #B91C1C; color: #FFFFFF; }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .btn-warn { background: #FFD100; border-color: #1F1A14; color: #1F1A14; }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .btn-ghost { background: transparent; color: var(--text); }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .avatar-btn.active { background: rgba(13, 76, 216, 0.14); border-color: var(--accent); box-shadow: 0 0 0 2px rgba(13, 76, 216, 0.28); }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .mcq-btn.selected { background: rgba(21, 128, 61, 0.12); border-color: var(--success); }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .tooltip { background: #1F1A14; color: #FAF5E8; }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .csv-summary { color: var(--muted); }
+:root:is([data-classroom-theme="risograph"], [data-classroom-theme="bauhaus"]) .pad-marker { border-color: #1F1A14; }

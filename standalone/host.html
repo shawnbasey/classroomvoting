@@ -4,12 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>ClassPulse — Instructor Host</title>
+  <title>Show of Hands — Instructor Console</title>
+  <link rel="icon" type="image/png" href="./show-of-hands-icon.png" />
   <link rel="stylesheet" href="../src/styles/classroom.css" />
 </head>
 <body>
   <div id="hostApp"></div>
   <script src="./config.js"></script>
+  <script>window.APP_CONFIG = { ...(window.APP_CONFIG || {}), logoUrl: './show-of-hands.webp' };</script>
   <script type="module">
     import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
     import { forceSimulation, forceX, forceY, forceCollide, forceLink } from 'https://cdn.jsdelivr.net/npm/d3-force@3/+esm';

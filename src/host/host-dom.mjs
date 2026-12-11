@@ -1,5 +1,6 @@
-/** Safe DOM shell builder for the ClassPulse host console using createElement and textContent. */
+/** Safe DOM shell builder for the Show of Hands host console using createElement and textContent. */
 import { DEFAULT_2D_LABELS } from '../shared/constants.mjs';
+import { CLASSROOM_THEMES, getBrandLogoUrl, initClassroomTheme } from '../shared/theme.mjs';
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -19,9 +20,17 @@ export function buildHostDom(rootEl) {
   rootEl.replaceChildren();
   const shell = el('div', { className: 'host-shell' });
 
+  const brandLockup = el('span', { className: 'brand-lockup' }, [
+    el('img', { src: getBrandLogoUrl(), alt: 'Show of Hands', width: 28, height: 28, className: 'brand-logo-sm' }),
+    el('strong', { text: 'Show of Hands' })
+  ]);
   const hostRoomBadge = el('span', { id: 'hostRoomBadge', className: 'badge', text: 'ROOM: ----' });
   const hostStatusBadge = el('span', { id: 'hostStatusBadge', className: 'badge', text: 'IDLE' });
   const hostCountBadge = el('span', { id: 'hostCountBadge', className: 'badge', text: '0 joined' });
+  const themeSelect = el('select', { id: 'themeSelect', className: 'theme-select', 'aria-label': 'Color theme' },
+    CLASSROOM_THEMES.map((t) => el('option', { value: t.id, text: t.label }))
+  );
+  initClassroomTheme(themeSelect);
 
   const btnLobby = el('button', { id: 'btnLobby', className: 'btn', type: 'button', text: 'Lobby / QR' });
   const btnOpenVoting = el('button', { id: 'btnOpenVoting', className: 'btn btn-primary', type: 'button', text: 'Open Voting' });
@@ -33,8 +42,8 @@ export function buildHostDom(rootEl) {
   const btnResetQuiz = el('button', { id: 'btnResetQuiz', className: 'btn btn-danger', type: 'button', text: '↺ Reset Quiz' });
 
   const topbar = el('header', { className: 'host-topbar' }, [
-    el('div', { className: 'host-topbar-group' }, [hostRoomBadge, hostStatusBadge, hostCountBadge]),
-    el('div', { className: 'host-topbar-group' }, [btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz])
+    el('div', { className: 'host-topbar-group' }, [brandLockup, hostRoomBadge, hostStatusBadge, hostCountBadge]),
+    el('div', { className: 'host-topbar-group' }, [btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz, themeSelect])
   ]);
 
   const recentRoomsSelect = el('select', { id: 'recentRoomsSelect' }, [
@@ -225,7 +234,7 @@ export function buildHostDom(rootEl) {
   rootEl.appendChild(shell);
 
   return {
-    hostRoomBadge, hostStatusBadge, hostCountBadge,
+    themeSelect, hostRoomBadge, hostStatusBadge, hostCountBadge,
     btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz,
     btnNewSession, classTitleInput, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, linkAdminConsole, teacherEmailBadge, sessionError,
     setTitleInput, btnSaveSet, questionSetsSelect, btnLoadSet, btnDeleteSet, setsStatus,

@@ -1,5 +1,6 @@
-/** DOM builder and view helpers for the ClassPulse student voting experience. */
+/** DOM builder and view helpers for the Show of Hands student voting experience. */
 import { AVATARS } from '../shared/constants.mjs';
+import { getBrandLogoUrl, initClassroomTheme } from '../shared/theme.mjs';
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -22,6 +23,7 @@ function el(tag, attrs = {}, children = []) {
 }
 
 export function buildStudentDom(rootEl) {
+  initClassroomTheme();
   rootEl.replaceChildren();
   const wrap = el('main', { className: 'student-wrap' });
 
@@ -42,7 +44,10 @@ export function buildStudentDom(rootEl) {
     text: 'Teacher? Open Instructor Console →'
   });
   const viewRoom = el('section', { id: 'viewRoom', className: 'card' }, [
-    el('h1', { text: 'ClassPulse Join' }),
+    el('div', { className: 'brand-lockup', style: 'margin-bottom:8px;' }, [
+      el('img', { src: getBrandLogoUrl(), alt: 'Show of Hands', width: 36, height: 36, className: 'brand-logo-sm' }),
+      el('h1', { style: 'margin:0;font-size:1.35rem;', text: 'Show of Hands' })
+    ]),
     el('p', { className: 'muted-text', text: 'Enter the 4-character room code shown on the screen.' }),
     roomCodeInput,
     el('div', { style: 'margin-top:12px;display:flex;justify-content:flex-end;' }, [roomContinueBtn]),
@@ -134,7 +139,14 @@ export function buildStudentDom(rootEl) {
   ]);
 
   const viewClass = el('section', { id: 'viewClass', className: 'hidden', style: 'display:flex;flex-direction:column;gap:12px;' }, [
-    el('div', { className: 'student-header' }, [classHeaderBadge, classParticipantLabel]),
+    el('div', { className: 'student-header' }, [
+      el('span', { className: 'brand-lockup' }, [
+        el('img', { src: getBrandLogoUrl(), alt: 'Show of Hands', width: 36, height: 36, className: 'brand-logo-sm' }),
+        el('strong', { text: 'Show of Hands' })
+      ]),
+      classHeaderBadge,
+      classParticipantLabel
+    ]),
     stateLobby,
     stateVoting,
     stateReveal,

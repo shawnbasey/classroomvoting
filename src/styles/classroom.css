@@ -1,3 +1,4 @@
+@import './classroom-themes.css';
 @import './classroom-host.css';
 
 :root {
@@ -92,7 +93,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   gap: 16px;
 }
 
-.student-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.student-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .room-input { text-transform: uppercase; letter-spacing: 0.18em; font-weight: 700; font-size: 1.25rem; text-align: center; }
 
 .avatar-grid {

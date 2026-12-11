@@ -1,4 +1,5 @@
-/** DOM builder for the ClassPulse Owner Admin Console (/classroom/admin). */
+/** DOM builder for the Show of Hands Owner Admin Console (/classroom/admin). */
+import { getBrandLogoUrl, initClassroomTheme } from '../shared/theme.mjs';
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -19,6 +20,7 @@ function el(tag, attrs = {}, children = []) {
 }
 
 export function buildAdminDom(rootEl) {
+  initClassroomTheme();
   rootEl.replaceChildren();
   const wrap = el('div', { className: 'admin-shell' });
 
@@ -49,7 +51,10 @@ export function buildAdminDom(rootEl) {
   });
   const adminAuthError = el('p', { id: 'adminAuthError', className: 'error-text hidden' });
   const adminAuthCard = el('section', { id: 'adminAuthCard', className: 'card auth-gate-card' }, [
-    el('h1', { style: 'margin:0 0 6px;font-size:1.3rem;', text: 'ClassPulse — Owner Admin' }),
+    el('div', { className: 'brand-lockup', style: 'margin-bottom:6px;' }, [
+      el('img', { src: getBrandLogoUrl(), alt: 'Show of Hands', width: 32, height: 32, className: 'brand-logo-sm' }),
+      el('h1', { style: 'margin:0;font-size:1.3rem;', text: 'Show of Hands — Admin' })
+    ]),
     el('p', { className: 'muted-text', style: 'margin:0 0 12px;', text: 'Sign in with the owner administrator account.' }),
     btnAdminGoogleAuth,
     el('div', { className: 'auth-divider' }, [el('span', { text: 'or with email' })]),
@@ -116,7 +121,8 @@ export function buildAdminDom(rootEl) {
   const adminShell = el('div', { id: 'adminShell', className: 'admin-dashboard hidden' }, [
     el('header', { className: 'card admin-header-card' }, [
       el('div', { className: 'admin-header-row' }, [
-        el('h1', { style: 'margin:0;font-size:1.35rem;', text: 'Owner Admin Console' }),
+        el('img', { src: getBrandLogoUrl(), alt: 'Show of Hands', width: 32, height: 32, className: 'brand-logo-sm' }),
+        el('h1', { style: 'margin:0;font-size:1.35rem;', text: 'Show of Hands — Admin' }),
         adminSeatCountBadge
       ]),
       el('div', { className: 'admin-header-actions' }, [

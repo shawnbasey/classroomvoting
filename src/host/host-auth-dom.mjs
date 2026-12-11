@@ -1,4 +1,5 @@
-/** DOM builder for the ClassPulse Phase 2 instructor authentication and newsletter unlock gate. */
+/** DOM builder for the Show of Hands instructor authentication and newsletter unlock gate. */
+import { getBrandLogoUrl, initClassroomTheme } from '../shared/theme.mjs';
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -19,6 +20,7 @@ function el(tag, attrs = {}, children = []) {
 }
 
 export function buildHostAuthDom(rootEl) {
+  initClassroomTheme();
   rootEl.replaceChildren();
   const seatStatusBadge = el('span', {
     id: 'seatStatusBadge',
@@ -137,9 +139,12 @@ export function buildHostAuthDom(rootEl) {
   const gate = el('div', { id: 'hostAuthGate', className: 'auth-gate-wrap' }, [
     el('section', { className: 'card auth-gate-card' }, [
       el('div', { className: 'auth-gate-header' }, [
-        el('div', {}, [
-          el('h1', { style: 'margin:0;font-size:1.3rem;', text: 'ClassPulse Instructor Console' }),
-          el('p', { className: 'muted-text', style: 'margin:4px 0 0;', text: 'Free for Saint Facetious newsletter members.' })
+        el('div', { className: 'brand-lockup' }, [
+          el('img', { src: getBrandLogoUrl(), alt: 'Show of Hands', width: 44, height: 44, className: 'brand-logo-md' }),
+          el('div', {}, [
+            el('h1', { style: 'margin:0;font-size:1.3rem;', text: 'Show of Hands — Instructor Console' }),
+            el('p', { className: 'muted-text', style: 'margin:4px 0 0;font-weight:400;', text: 'Free for Saint Facetious newsletter members.' })
+          ])
         ]),
         seatStatusBadge
       ]),
