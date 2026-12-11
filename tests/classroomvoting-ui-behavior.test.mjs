@@ -4,6 +4,7 @@ import { attachQrDrag, clampQrPosition } from '../src/host/host-qr-drag.mjs';
 import { renderRosterModal, syncCorrectSelectOptions } from '../src/host/host-mcq-roster.mjs';
 import { initHostApp } from '../src/host/host-app.mjs';
 import { initStudentApp } from '../src/student/student-app.mjs';
+import { loadHostAccessKey } from '../src/shared/config-loader.mjs';
 
 function createFakeDomEnv() {
   class FakeClassList {
@@ -136,7 +137,6 @@ test('initHostApp clears MCQ inputs on save success and preserves them on RPC er
     });
 
     await initHostApp({ createSupabaseClient: () => sb, ...makeFakeD3(), rootEl: mount });
-    mount.querySelector('#instructorPinInput').value = '1234';
     await mount.querySelector('#btnNewSession').click();
 
     const promptEl = mount.querySelector('#qPromptInput');
@@ -190,7 +190,6 @@ test('initHostApp Opinion MCQ reveal shows columns + SVG; Graded MCQ reveal high
     });
 
     await initHostApp({ createSupabaseClient: () => sb, ...makeFakeD3(), rootEl: mount });
-    mount.querySelector('#instructorPinInput').value = '1234';
     mount.querySelector('#resumeCodeInput').value = 'WXYZ';
     await mount.querySelector('#btnLoadSession').click();
 
@@ -260,4 +259,25 @@ test('initStudentApp calls get_revealed_correct_index on graded MCQ reveal and s
     await initStudentApp({ createSupabaseClient: () => sb, rootEl: mount });
     assert.match(mount.querySelector('#revealSummary').textContent, /^✗ Incorrect — Correct answer: Paris \(You voted: Berlin\)/);
   } finally { env.restore(); }
+});
+
+test('loadHostAccessKey resolves APP_CONFIG, /api/classroom/host-session, and standalone fallback', async () => {
+  const prevCfg = globalThis.APP_CONFIG;
+  const prevFetch = globalThis.fetch;
+  try {
+    globalThis.APP_CONFIG = { hostKey: '  cfg-host-key-123  ' };
+    assert.equal(await loadHostAccessKey(), 'cfg-host-key-123');
+    delete globalThis.APP_CONFIG;
+    globalThis.fetch = async (url) => {
+      assert.equal(url, '/api/classroom/host-session');
+      return { ok: true, json: async () => ({ ok: true, hostKey: 'edge-derived-host-key-64' }) };
+    };
+    assert.equal(await loadHostAccessKey(), 'edge-derived-host-key-64');
+    globalThis.fetch = async () => ({ ok: false, status: 401 });
+    assert.equal(await loadHostAccessKey(), 'standalone-default-host-key-v1');
+  } finally {
+    if (prevCfg === undefined) delete globalThis.APP_CONFIG;
+    else globalThis.APP_CONFIG = prevCfg;
+    globalThis.fetch = prevFetch;
+  }
 });

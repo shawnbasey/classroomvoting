@@ -37,11 +37,9 @@ export function buildHostDom(rootEl) {
     el('div', { className: 'host-topbar-group' }, [btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz])
   ]);
 
-  const instructorPinInput = el('input', { id: 'instructorPinInput', type: 'password', placeholder: 'Instructor PIN (min 4 chars)' });
-  const btnUnlockPin = el('button', { id: 'btnUnlockPin', className: 'btn', type: 'button', text: 'Unlock My Rooms & Sets' });
   const btnNewSession = el('button', { id: 'btnNewSession', className: 'btn btn-primary', type: 'button', text: '+ Start Fresh Class Room' });
   const recentRoomsSelect = el('select', { id: 'recentRoomsSelect' }, [
-    el('option', { value: '', text: 'Unlock with PIN to see past rooms' })
+    el('option', { value: '', text: 'Loading past rooms...' })
   ]);
   const resumeCodeInput = el('input', { id: 'resumeCodeInput', type: 'text', placeholder: 'Room code (e.g. ABCD)' });
   const btnLoadSession = el('button', { id: 'btnLoadSession', className: 'btn', type: 'button', text: 'Open Room' });
@@ -54,11 +52,6 @@ export function buildHostDom(rootEl) {
       btnSignOut
     ]),
     el('div', { className: 'session-step' }, [
-      instructorPinInput,
-      el('div', { style: 'margin-top:6px;' }, [btnUnlockPin]),
-      el('p', { className: 'helper-caption', text: 'Enter your 4+ char PIN to access your saved question sets and past rooms on any computer.' })
-    ]),
-    el('div', { className: 'session-step' }, [
       btnNewSession,
       el('p', { className: 'helper-caption', text: "Creates a new 4-letter QR room with 0 students for today's class." })
     ]),
@@ -69,22 +62,24 @@ export function buildHostDom(rootEl) {
     sessionError
   ]);
 
-  const setTitleInput = el('input', { id: 'setTitleInput', type: 'text', placeholder: 'Set title, e.g. "Week 4 — AI Ethics"' });
-  const btnSaveSet = el('button', { id: 'btnSaveSet', className: 'btn', type: 'button', text: '💾 Save Current Queue as Set' });
   const questionSetsSelect = el('select', { id: 'questionSetsSelect' }, [
-    el('option', { value: '', text: 'No saved sets unlocked yet' })
+    el('option', { value: '', text: 'Loading saved question sets...' })
   ]);
   const btnLoadSet = el('button', { id: 'btnLoadSet', className: 'btn btn-primary', type: 'button', text: '📥 Load into Room' });
   const btnDeleteSet = el('button', { id: 'btnDeleteSet', className: 'btn btn-danger', type: 'button', text: '🗑 Delete' });
+  const setTitleInput = el('input', { id: 'setTitleInput', type: 'text', placeholder: 'Set title, e.g. "Week 4 — AI Ethics"' });
+  const btnSaveSet = el('button', { id: 'btnSaveSet', className: 'btn', type: 'button', text: '💾 Save Current Queue as Set' });
   const setsStatus = el('p', { id: 'setsStatus', className: 'muted-text' });
 
   const setsCard = el('section', { className: 'card' }, [
     el('strong', { text: 'Question Sets (Library)' }),
     el('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:6px;' }, [
-      setTitleInput,
-      btnSaveSet,
       questionSetsSelect,
-      el('div', { style: 'display:flex;gap:6px;' }, [btnLoadSet, btnDeleteSet])
+      el('div', { style: 'display:flex;gap:6px;' }, [btnLoadSet, btnDeleteSet]),
+      el('div', { style: 'margin-top:4px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;flex-direction:column;gap:6px;' }, [
+        setTitleInput,
+        btnSaveSet
+      ])
     ]),
     setsStatus
   ]);
@@ -221,7 +216,7 @@ export function buildHostDom(rootEl) {
   return {
     hostRoomBadge, hostStatusBadge, hostCountBadge,
     btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz,
-    instructorPinInput, btnUnlockPin, btnNewSession, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, sessionError,
+    btnNewSession, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, sessionError,
     setTitleInput, btnSaveSet, questionSetsSelect, btnLoadSet, btnDeleteSet, setsStatus,
     csvFileInput, btnImportCsv, btnExportQuizCsv, btnDownloadTemplate, csvStatus,
     qModeSelect, qPromptInput, qXMin, qXMax, qYMin, qYMax, q2dFields, qMcqOptions, qCorrectSelect, qMcqFields,

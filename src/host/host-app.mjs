@@ -1,7 +1,7 @@
-/** Host console runtime: session PIN auth, saved sets, CSV queue import, and live stage orchestration. */
+/** Host console runtime: workspace auth, saved sets, CSV queue import, and live stage orchestration. */
 import { CSV_TEMPLATE, DEFAULT_2D_LABELS } from '../shared/constants.mjs';
 import { formatAttendanceCsv, formatQuestionsCsv, parseQuestionsCsv } from '../shared/csv.mjs';
-import { loadClassroomConfig } from '../shared/config-loader.mjs';
+import { loadClassroomConfig, loadHostAccessKey } from '../shared/config-loader.mjs';
 import { deriveHostToken, generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../shared/crypto.mjs';
 import { buildHostDom } from './host-dom.mjs';
 import {
@@ -12,20 +12,15 @@ import { attachQrDrag } from './host-qr-drag.mjs';
 import { createSetsController } from './host-sets.mjs';
 import { createStageRenderer } from './host-stage-d3.mjs';
 
-const PIN_KEY = 'classpulse_instructor_pin';
-
 export async function initHostApp({
   createSupabaseClient, forceSimulation, forceX, forceY, forceCollide, forceLink,
   renderQrToCanvas, joinBaseUrl, rootEl
 } = {}) {
   const mount = rootEl || document.getElementById('hostApp') || document.body;
   const dom = buildHostDom(mount);
-  const cfg = await loadClassroomConfig();
+  const [cfg, hostAccessKey] = await Promise.all([loadClassroomConfig(), loadHostAccessKey()]);
   const sb = createSupabaseClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 
-  const savedPin = sessionStorage.getItem(PIN_KEY) || '';
-  if (savedPin) dom.instructorPinInput.value = savedPin;
-  dom.instructorPinInput.addEventListener('input', () => sessionStorage.setItem(PIN_KEY, dom.instructorPinInput.value.trim()));
   attachQrDrag(dom.qrFloating, dom.stageCanvasWrap);
 
   const state = {
@@ -134,21 +129,14 @@ export async function initHostApp({
       .subscribe();
   }
 
-  function getValidatedPin() {
-    const pin = dom.instructorPinInput.value.trim();
-    if (pin.length < 4) { setHostMsg(dom.sessionError, 'Instructor PIN must be at least 4 characters.'); return null; }
-    sessionStorage.setItem(PIN_KEY, pin);
-    return pin;
-  }
+  const sets = createSetsController({ sb, dom, state, hostAccessKey, refreshAll });
 
-  const sets = createSetsController({ sb, dom, state, getValidatedPin, setHostMsg, refreshAll });
-
-  async function enterSession(sessionData, hostToken, pin) {
+  async function enterSession(sessionData, hostToken) {
     state.session = sessionData;
     state.hostToken = hostToken;
     subscribeRealtime();
     await refreshAll();
-    await sets.attachOwnerToSession(pin);
+    await sets.attachOwnerToSession();
   }
 
   async function updateSessionState(status, questionId = state.session?.current_question_id ?? null) {
@@ -160,7 +148,6 @@ export async function initHostApp({
     else if (data) { state.session = data; renderStage(); }
   }
 
-  dom.btnUnlockPin.addEventListener('click', () => sets.unlockOwner());
   dom.btnSaveSet.addEventListener('click', () => sets.saveCurrentSet());
   dom.btnLoadSet.addEventListener('click', () => sets.loadSelectedSet());
   dom.btnDeleteSet.addEventListener('click', () => sets.deleteSelectedSet());
@@ -168,28 +155,24 @@ export async function initHostApp({
 
   dom.btnNewSession.addEventListener('click', async () => {
     setHostMsg(dom.sessionError, '');
-    const pin = getValidatedPin();
-    if (!pin) return;
     const roomCode = generateRoomCode(4);
-    const hostToken = await deriveHostToken(roomCode, pin);
+    const hostToken = await deriveHostToken(roomCode, hostAccessKey);
     const { data, error } = await sb.rpc('create_class_session', { p_room_code: roomCode, p_host_token: hostToken });
     if (error || !data) { setHostMsg(dom.sessionError, error?.message || 'Failed to create session'); return; }
-    await enterSession(data, hostToken, pin);
+    await enterSession(data, hostToken);
   });
 
   dom.btnLoadSession.addEventListener('click', async () => {
     setHostMsg(dom.sessionError, '');
-    const pin = getValidatedPin();
     const code = normalizeRoomCode(dom.resumeCodeInput.value);
-    if (!pin || !isValidRoomCode(code)) { setHostMsg(dom.sessionError, 'Valid room code and PIN required.'); return; }
-    const hostToken = await deriveHostToken(code, pin);
+    if (!isValidRoomCode(code)) { setHostMsg(dom.sessionError, 'Valid 4-letter room code required.'); return; }
+    const hostToken = await deriveHostToken(code, hostAccessKey);
     const { data, error } = await sb.rpc('verify_host_session', { p_room_code: code, p_host_token: hostToken });
-    if (error || !data) { setHostMsg(dom.sessionError, error?.message || 'Invalid room or PIN'); return; }
-    await enterSession(data, hostToken, pin);
+    if (error || !data) { setHostMsg(dom.sessionError, error?.message || 'Invalid room code'); return; }
+    await enterSession(data, hostToken);
   });
 
   dom.btnSignOut.addEventListener('click', async () => {
-    sessionStorage.removeItem(PIN_KEY);
     await fetch('/api/classroom/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'classroom-auth' } }).catch(() => {});
     window.location.reload();
   });
@@ -266,4 +249,6 @@ export async function initHostApp({
 
   dom.btnSaveQueue.addEventListener('click', () => submitQuestion(false));
   dom.btnAddLaunch.addEventListener('click', () => submitQuestion(true));
+
+  await sets.refreshLists();
 }

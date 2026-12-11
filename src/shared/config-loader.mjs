@@ -37,3 +37,25 @@ export async function loadClassroomConfig() {
     supabaseAnonKey: data.supabaseAnonKey.trim()
   };
 }
+
+/** Resolves host workspace access key from window.APP_CONFIG, /api/classroom/host-session, or standalone fallback. */
+export async function loadHostAccessKey() {
+  const winKey = globalThis.window?.APP_CONFIG?.hostKey ?? globalThis.APP_CONFIG?.hostKey;
+  if (typeof winKey === 'string' && winKey.trim().length >= 8) {
+    return winKey.trim();
+  }
+  try {
+    const res = await fetch('/api/classroom/host-session', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (typeof data?.hostKey === 'string' && data.hostKey.trim().length >= 8) {
+        return data.hostKey.trim();
+      }
+    }
+  } catch {}
+  return 'standalone-default-host-key-v1';
+}

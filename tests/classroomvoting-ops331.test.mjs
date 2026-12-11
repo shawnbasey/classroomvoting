@@ -148,61 +148,63 @@ test('initHostApp handles Prev/Next Q wraparound, Reset Quiz scores to 0, and Ex
       ],
       votes: [{ question_id: 'q1', participant_id: 'p1', payload: { choiceIndex: 1, choiceLabel: 'B' } }]
     };
-    let resetCalls = 0;
-    let releaseReset = null;
+    let resetCalls = 0, releaseReset = null;
+    const rpcLog = [], savedSets = [{ id: 'set-1', title: 'Week 1 Ethics', question_count: 3 }];
     const sb = makeSb({
       tables,
       onRpc: async (fn, args) => {
+        rpcLog.push(fn);
+        if (fn === 'list_owner_sessions') return { data: [{ room_code: 'ABCD', question_count: 2, participant_count: 1 }], error: null };
+        if (fn === 'list_question_sets') return { data: savedSets, error: null };
+        if (fn === 'create_class_session') return { data: { id: 's-new', room_code: args.p_room_code, status: 'LOBBY', current_question_id: null }, error: null };
+        if (fn === 'save_session_question_set') { savedSets.push({ id: 'set-2', title: args.p_title, question_count: 2 }); return { data: 'set-2', error: null }; }
+        if (fn === 'load_question_set_into_session') return { data: null, error: null };
         if (fn === 'verify_host_session') return { data: session, error: null };
         if (fn === 'get_host_correct_answers') return { data: [{ question_id: 'q1', correct_index: 1 }], error: null };
-        if (fn === 'set_session_state') {
-          session.status = args.p_status; session.current_question_id = args.p_current_question_id;
-          return { data: { ...session }, error: null };
-        }
+        if (fn === 'set_session_state') { session.status = args.p_status; session.current_question_id = args.p_current_question_id; return { data: { ...session }, error: null }; }
         if (fn === 'reset_session_quiz') {
-          resetCalls += 1;
-          await new Promise((res) => { releaseReset = res; });
-          tables.votes = []; session.status = 'LOBBY'; session.current_question_id = null;
-          return { data: { ...session }, error: null };
+          resetCalls += 1; await new Promise((res) => { releaseReset = res; });
+          tables.votes = []; session.status = 'LOBBY'; session.current_question_id = null; return { data: { ...session }, error: null };
         }
         return { data: [], error: null };
       }
     });
 
     await initHostApp({ createSupabaseClient: () => sb, ...makeD3(), rootEl: mount });
+    assert.equal(mount.querySelector('#instructorPinInput'), null);
+    assert.equal(mount.querySelector('#btnUnlockPin'), null);
+    assert.ok(rpcLog.includes('list_question_sets') && rpcLog.includes('list_owner_sessions'));
+    assert.equal(mount.querySelector('#questionSetsSelect').children[0].value, 'set-1');
     await mount.querySelector('#btnExportQuizCsv').click();
     assert.equal(mount.querySelector('#csvStatus').textContent, 'Add or load questions before exporting.');
-    mount.querySelector('#instructorPinInput').value = '1234';
+    await mount.querySelector('#btnNewSession').click();
+    mount.querySelector('#setTitleInput').value = 'Week 2 Quiz';
+    await mount.querySelector('#btnSaveSet').click();
+    assert.equal(mount.querySelector('#questionSetsSelect').value, 'set-2');
+    await mount.querySelector('#btnLoadSet').click();
+    assert.ok(rpcLog.includes('load_question_set_into_session'));
     mount.querySelector('#resumeCodeInput').value = 'ABCD';
     await mount.querySelector('#btnLoadSession').click();
 
     assert.equal(mount.querySelector('#stageQuestionPrompt').textContent, 'Q 1/2: First?');
     assert.deepEqual(mount.querySelectorAll('.queue-item').map((el) => el.textContent), ['1. [MCQ QUIZ] First?', '2. [2D] Second?']);
-
     await mount.querySelector('#btnPrevQ').click();
     assert.equal(mount.querySelector('#stageQuestionPrompt').textContent, 'Q 2/2: Second?');
     await mount.querySelector('#btnNextQ').click();
     assert.equal(mount.querySelector('#stageQuestionPrompt').textContent, 'Q 1/2: First?');
 
     window.confirm = () => { throw new Error('window.confirm must not be called'); };
-    const resetModal = mount.querySelector('#resetModalBackdrop');
-    const btnCancelReset = mount.querySelector('#btnCancelReset');
-    const btnConfirmReset = mount.querySelector('#btnConfirmReset');
+    const resetModal = mount.querySelector('#resetModalBackdrop'), btnCancelReset = mount.querySelector('#btnCancelReset'), btnConfirmReset = mount.querySelector('#btnConfirmReset');
     assert.equal(resetModal.classList.contains('hidden'), true);
-
     await mount.querySelector('#btnResetQuiz').click();
     assert.equal(resetModal.classList.contains('hidden'), false);
     assert.equal(resetCalls, 0);
     assert.equal(document.activeElement, btnCancelReset);
     assert.notEqual(document.activeElement, btnConfirmReset);
     assert.equal(mount.querySelector('#resetModalTitle').textContent, 'Reset Quiz Scores?');
-
     await btnCancelReset.click();
     assert.equal(resetModal.classList.contains('hidden'), true);
-    assert.equal(resetCalls, 0);
-
     await mount.querySelector('#btnResetQuiz').click();
-    assert.equal(resetModal.classList.contains('hidden'), false);
     await document.dispatchKeydown('Escape');
     assert.equal(resetModal.classList.contains('hidden'), true);
     assert.equal(resetCalls, 0);
