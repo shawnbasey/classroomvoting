@@ -42,6 +42,7 @@ export async function initStudentApp({ createSupabaseClient, rootEl } = {}) {
     const panels = [dom.stateLobby, dom.stateVoting, dom.stateReveal, dom.stateKicked];
     if (state.participant.kicked) { showOnly(panels, dom.stateKicked); return; }
     if (state.session.status === 'LOBBY' || !state.session.current_question_id) {
+      state.question = null;
       state.myVote = null;
       state.pending2d = null;
       showOnly(panels, dom.stateLobby);

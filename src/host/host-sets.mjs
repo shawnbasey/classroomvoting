@@ -21,7 +21,7 @@ function populateSelect(selectEl, items, emptyText, placeholderText = '') {
   selectEl.value = nodes[0]?.value ?? '';
 }
 
-export function createSetsController({ sb, dom, state, hostAccessKey, refreshAll }) {
+export function createSetsController({ sb, dom, state, hostAccessKey, refreshAll, openConfirm }) {
   let ownerHashPromise = null;
   const getOwnerHash = () => (ownerHashPromise ??= deriveOwnerPinHash(hostAccessKey));
 
@@ -42,10 +42,19 @@ export function createSetsController({ sb, dom, state, hostAccessKey, refreshAll
 
     populateSelect(
       dom.recentRoomsSelect,
-      sessions.map((s) => ({ value: s.room_code, label: `${s.room_code} — ${s.question_count ?? 0} Qs, ${s.participant_count ?? 0} joined` })),
+      sessions.map((s) => ({
+        value: s.room_code,
+        label: s.title
+          ? `${s.title} (${s.room_code}) — ${s.participant_count ?? 0} joined`
+          : `Room ${s.room_code} — ${s.participant_count ?? 0} joined`
+      })),
       'No past rooms yet',
-      'Select a past room...'
+      'Select a class room...'
     );
+    if (state.session?.room_code && dom.recentRoomsSelect) {
+      const hasRoom = [...(dom.recentRoomsSelect.children || [])].some((o) => o.value === state.session.room_code);
+      if (hasRoom) dom.recentRoomsSelect.value = state.session.room_code;
+    }
 
     populateSelect(
       dom.questionSetsSelect,
@@ -109,17 +118,30 @@ export function createSetsController({ sb, dom, state, hostAccessKey, refreshAll
     const setId = dom.questionSetsSelect?.value || '';
     if (!setId) { setStatus('Select a saved set to load.'); return; }
 
-    const ownerHash = await getOwnerHash();
-    const { error } = await sb.rpc('load_question_set_into_session', {
-      p_session_id: state.session.id,
-      p_host_token: state.hostToken,
-      p_owner_hash: ownerHash,
-      p_set_id: setId
-    });
-    if (error) { setStatus(error.message); return; }
+    const doLoad = async () => {
+      const ownerHash = await getOwnerHash();
+      const { error } = await sb.rpc('load_question_set_into_session', {
+        p_session_id: state.session.id,
+        p_host_token: state.hostToken,
+        p_owner_hash: ownerHash,
+        p_set_id: setId,
+        p_replace: true
+      });
+      if (error) { setStatus(error.message); return; }
+      await refreshAll();
+      setStatus('Switched room to selected question set.');
+    };
 
-    await refreshAll();
-    setStatus('Loaded question set into current room.');
+    if (state.questions.length > 0 && state.votes.length > 0 && openConfirm) {
+      openConfirm({
+        title: 'Switch Question Set?',
+        body: 'Replace the current questions in this room and clear votes from the previous set? Joined students stay in the room.',
+        confirmText: 'Switch Question Set',
+        onConfirm: doLoad
+      });
+      return;
+    }
+    await doLoad();
   }
 
   async function deleteSelectedSet() {

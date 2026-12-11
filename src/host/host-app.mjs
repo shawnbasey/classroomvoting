@@ -5,7 +5,7 @@ import { loadClassroomConfig, loadHostAccessKey } from '../shared/config-loader.
 import { deriveHostToken, generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../shared/crypto.mjs';
 import { buildHostDom } from './host-dom.mjs';
 import {
-  buildQuestionConfig, downloadTextFile, renderMcqResults, renderQueueList,
+  buildQuestionConfig, createConfirmModalController, downloadTextFile, renderMcqResults, renderQueueList,
   renderRosterModal, setHostMsg, stepQuestion, syncCorrectSelectOptions, wireResetQuizModal
 } from './host-mcq-roster.mjs';
 import { attachQrDrag } from './host-qr-drag.mjs';
@@ -56,7 +56,9 @@ export async function initHostApp({
     const curQ = curIdx >= 0 ? state.questions[curIdx] : null;
     const qVotes = curQ ? state.votes.filter((v) => v.question_id === curQ.id) : [];
     const activeCount = state.participants.filter((p) => !p.kicked).length;
-    dom.hostRoomBadge.textContent = `ROOM: ${state.session.room_code}`;
+    dom.hostRoomBadge.textContent = state.session.title
+      ? `ROOM: ${state.session.room_code} · ${state.session.title}`
+      : `ROOM: ${state.session.room_code}`;
     dom.hostStatusBadge.textContent = state.session.status;
     dom.hostCountBadge.textContent = `${activeCount} joined`;
     const showPrompt = curQ && state.session.status !== 'LOBBY';
@@ -129,7 +131,8 @@ export async function initHostApp({
       .subscribe();
   }
 
-  const sets = createSetsController({ sb, dom, state, hostAccessKey, refreshAll });
+  const openConfirm = createConfirmModalController(dom);
+  const sets = createSetsController({ sb, dom, state, hostAccessKey, refreshAll, openConfirm });
 
   async function enterSession(sessionData, hostToken) {
     state.session = sessionData;
@@ -148,28 +151,50 @@ export async function initHostApp({
     else if (data) { state.session = data; renderStage(); }
   }
 
-  dom.btnSaveSet.addEventListener('click', () => sets.saveCurrentSet());
-  dom.btnLoadSet.addEventListener('click', () => sets.loadSelectedSet());
-  dom.btnDeleteSet.addEventListener('click', () => sets.deleteSelectedSet());
-  dom.recentRoomsSelect.addEventListener('change', () => { if (dom.recentRoomsSelect.value) dom.resumeCodeInput.value = dom.recentRoomsSelect.value; });
-
-  dom.btnNewSession.addEventListener('click', async () => {
+  async function openRoomByCode(rawCode) {
     setHostMsg(dom.sessionError, '');
-    const roomCode = generateRoomCode(4);
-    const hostToken = await deriveHostToken(roomCode, hostAccessKey);
-    const { data, error } = await sb.rpc('create_class_session', { p_room_code: roomCode, p_host_token: hostToken });
-    if (error || !data) { setHostMsg(dom.sessionError, error?.message || 'Failed to create session'); return; }
-    await enterSession(data, hostToken);
-  });
-
-  dom.btnLoadSession.addEventListener('click', async () => {
-    setHostMsg(dom.sessionError, '');
-    const code = normalizeRoomCode(dom.resumeCodeInput.value);
+    const code = normalizeRoomCode(rawCode);
     if (!isValidRoomCode(code)) { setHostMsg(dom.sessionError, 'Valid 4-letter room code required.'); return; }
     const hostToken = await deriveHostToken(code, hostAccessKey);
     const { data, error } = await sb.rpc('verify_host_session', { p_room_code: code, p_host_token: hostToken });
     if (error || !data) { setHostMsg(dom.sessionError, error?.message || 'Invalid room code'); return; }
     await enterSession(data, hostToken);
+  }
+
+  dom.btnSaveSet.addEventListener('click', () => sets.saveCurrentSet());
+  dom.btnLoadSet.addEventListener('click', () => sets.loadSelectedSet());
+  dom.btnDeleteSet.addEventListener('click', () => sets.deleteSelectedSet());
+  dom.recentRoomsSelect.addEventListener('change', async () => {
+    if (!dom.recentRoomsSelect.value) return;
+    dom.resumeCodeInput.value = dom.recentRoomsSelect.value;
+    await openRoomByCode(dom.recentRoomsSelect.value);
+  });
+
+  dom.btnNewSession.addEventListener('click', async () => {
+    setHostMsg(dom.sessionError, '');
+    const title = (dom.classTitleInput?.value || '').trim();
+    const roomCode = generateRoomCode(4);
+    const hostToken = await deriveHostToken(roomCode, hostAccessKey);
+    const { data, error } = await sb.rpc('create_class_session', { p_room_code: roomCode, p_host_token: hostToken, p_title: title });
+    if (error || !data) { setHostMsg(dom.sessionError, error?.message || 'Failed to create session'); return; }
+    if (dom.classTitleInput) dom.classTitleInput.value = '';
+    await enterSession(data, hostToken);
+  });
+
+  dom.btnLoadSession.addEventListener('click', () => openRoomByCode(dom.resumeCodeInput.value));
+
+  dom.btnClearQueue.addEventListener('click', () => {
+    if (!state.session || state.questions.length === 0) return;
+    openConfirm({
+      title: 'Clear Question Queue?',
+      body: 'Remove all current questions from this room so you can build a new set? Joined students and saved sets in your library stay intact.',
+      confirmText: 'Clear Queue',
+      onConfirm: async () => {
+        const { data, error } = await sb.rpc('clear_session_questions', { p_session_id: state.session.id, p_host_token: state.hostToken });
+        if (error) setHostMsg(dom.sessionError, error.message);
+        else { if (data) state.session = data; await refreshAll(); }
+      }
+    });
   });
 
   dom.btnSignOut.addEventListener('click', async () => {
@@ -180,15 +205,9 @@ export async function initHostApp({
   dom.btnLobby.addEventListener('click', () => updateSessionState('LOBBY', state.session?.current_question_id ?? null));
   dom.btnOpenVoting.addEventListener('click', () => { const qId = state.session?.current_question_id || state.questions[0]?.id || null; if (qId) updateSessionState('VOTING', qId); });
   dom.btnReveal.addEventListener('click', () => updateSessionState('REVEAL', state.session?.current_question_id ?? null));
-  dom.btnPrevQ.addEventListener('click', () => {
-    const prev = stepQuestion(state.questions, state.session?.current_question_id, -1);
-    if (prev) updateSessionState('VOTING', prev.id);
-  });
-  dom.btnNextQ.addEventListener('click', () => {
-    const next = stepQuestion(state.questions, state.session?.current_question_id, 1);
-    if (next) updateSessionState('VOTING', next.id);
-  });
-  wireResetQuizModal({ sb, dom, state, refreshAll });
+  dom.btnPrevQ.addEventListener('click', () => { const p = stepQuestion(state.questions, state.session?.current_question_id, -1); if (p) updateSessionState('VOTING', p.id); });
+  dom.btnNextQ.addEventListener('click', () => { const n = stepQuestion(state.questions, state.session?.current_question_id, 1); if (n) updateSessionState('VOTING', n.id); });
+  wireResetQuizModal({ sb, dom, state, refreshAll, openConfirm });
   dom.btnToggleQr.addEventListener('click', () => { state.qrVisible = !state.qrVisible; renderStage(); });
   dom.btnModeCurrent.addEventListener('click', () => { state.clusterMode = 'current'; renderStage(); });
   dom.btnModeEvolving.addEventListener('click', () => { state.clusterMode = 'evolving'; renderStage(); });
@@ -197,16 +216,12 @@ export async function initHostApp({
   dom.btnDownloadAttendance.addEventListener('click', () => {
     if (!state.session) return;
     downloadTextFile(`classpulse_attendance_${state.session.room_code}.csv`, formatAttendanceCsv({
-      roomCode: state.session.room_code, participants: state.participants,
-      questions: state.questions, votes: state.votes, correctAnswersMap: state.correctAnswersMap
+      roomCode: state.session.room_code, participants: state.participants, questions: state.questions, votes: state.votes, correctAnswersMap: state.correctAnswersMap
     }));
   });
   dom.btnDownloadTemplate.addEventListener('click', () => downloadTextFile('classpulse_questions_template.csv', CSV_TEMPLATE));
   dom.btnExportQuizCsv.addEventListener('click', () => {
-    if (!state.session || state.questions.length === 0) {
-      dom.csvStatus.textContent = 'Add or load questions before exporting.';
-      return;
-    }
+    if (!state.session || state.questions.length === 0) { dom.csvStatus.textContent = 'Add or load questions before exporting.'; return; }
     downloadTextFile(`classpulse_quiz_${state.session.room_code}.csv`, formatQuestionsCsv(state.questions, state.correctAnswersMap));
     dom.csvStatus.textContent = `Exported ${state.questions.length} question(s) to CSV backup.`;
   });

@@ -208,37 +208,61 @@ export function renderQueueList(queueListEl, questions, currentQuestionId, corre
   }
 }
 
-export function wireResetQuizModal({ sb, dom, state, refreshAll }) {
-  let resetInFlight = false;
+export function createConfirmModalController(dom) {
+  let confirmInFlight = false;
+  let pendingConfirm = null;
   const close = () => {
-    if (!resetInFlight) dom.resetModalBackdrop.classList.add('hidden');
+    if (confirmInFlight) return;
+    dom.resetModalBackdrop.classList.add('hidden');
+    pendingConfirm = null;
   };
-  dom.btnResetQuiz.addEventListener('click', () => {
-    if (!state.session) { setHostMsg(dom.sessionError, 'Create or load a session first.'); return; }
-    dom.resetModalBackdrop.classList.remove('hidden');
-    dom.btnCancelReset.focus?.();
-  });
   dom.btnCancelReset.addEventListener('click', close);
   document?.addEventListener?.('keydown', (e) => {
     if (e.key === 'Escape' && !dom.resetModalBackdrop.classList.contains('hidden')) close();
   });
   dom.btnConfirmReset.addEventListener('click', async () => {
-    if (resetInFlight || !state.session) return;
-    resetInFlight = true;
+    if (confirmInFlight || !pendingConfirm) return;
+    confirmInFlight = true;
     dom.btnConfirmReset.disabled = true;
     try {
-      const { data, error } = await sb.rpc('reset_session_quiz', {
-        p_session_id: state.session.id, p_host_token: state.hostToken
-      });
-      dom.resetModalBackdrop.classList.add('hidden');
-      if (error) { setHostMsg(dom.sessionError, error.message); return; }
-      setHostMsg(dom.sessionError, '');
-      if (data) state.session = data;
-      state.votes = [];
-      await refreshAll();
+      await pendingConfirm();
     } finally {
-      resetInFlight = false;
+      confirmInFlight = false;
       dom.btnConfirmReset.disabled = false;
+      dom.resetModalBackdrop.classList.add('hidden');
+      pendingConfirm = null;
     }
   });
+  return function openConfirm({ title, body, confirmText, onConfirm }) {
+    if (confirmInFlight) return;
+    if (dom.resetModalTitle) dom.resetModalTitle.textContent = title;
+    if (dom.resetModalBody) dom.resetModalBody.textContent = body;
+    dom.btnConfirmReset.textContent = confirmText;
+    pendingConfirm = onConfirm;
+    dom.resetModalBackdrop.classList.remove('hidden');
+    dom.btnCancelReset.focus?.();
+  };
+}
+
+export function wireResetQuizModal({ sb, dom, state, refreshAll, openConfirm: openConfirmArg }) {
+  const openConfirm = openConfirmArg || createConfirmModalController(dom);
+  dom.btnResetQuiz.addEventListener('click', () => {
+    if (!state.session) { setHostMsg(dom.sessionError, 'Create or load a session first.'); return; }
+    openConfirm({
+      title: 'Reset Quiz Scores?',
+      body: 'Clear all student votes and reset everyone back to 0 so this quiz can be taken again? Joined students and questions stay in the room.',
+      confirmText: 'Reset Quiz to 0',
+      onConfirm: async () => {
+        const { data, error } = await sb.rpc('reset_session_quiz', {
+          p_session_id: state.session.id, p_host_token: state.hostToken
+        });
+        if (error) { setHostMsg(dom.sessionError, error.message); return; }
+        setHostMsg(dom.sessionError, '');
+        if (data) state.session = data;
+        state.votes = [];
+        await refreshAll();
+      }
+    });
+  });
+  return openConfirm;
 }

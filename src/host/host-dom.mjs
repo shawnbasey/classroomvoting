@@ -37,27 +37,28 @@ export function buildHostDom(rootEl) {
     el('div', { className: 'host-topbar-group' }, [btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz])
   ]);
 
-  const btnNewSession = el('button', { id: 'btnNewSession', className: 'btn btn-primary', type: 'button', text: '+ Start Fresh Class Room' });
   const recentRoomsSelect = el('select', { id: 'recentRoomsSelect' }, [
     el('option', { value: '', text: 'Loading past rooms...' })
   ]);
   const resumeCodeInput = el('input', { id: 'resumeCodeInput', type: 'text', placeholder: 'Room code (e.g. ABCD)' });
   const btnLoadSession = el('button', { id: 'btnLoadSession', className: 'btn', type: 'button', text: 'Open Room' });
+  const classTitleInput = el('input', { id: 'classTitleInput', type: 'text', placeholder: 'Class name, e.g. "Intro to Marketing"' });
+  const btnNewSession = el('button', { id: 'btnNewSession', className: 'btn btn-primary', type: 'button', text: '+ Create Class Room' });
   const btnSignOut = el('button', { id: 'btnSignOut', className: 'btn btn-ghost', type: 'button', text: 'Sign Out' });
   const sessionError = el('p', { id: 'sessionError', className: 'error-text hidden' });
 
   const sessionCard = el('section', { className: 'card' }, [
     el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;' }, [
-      el('strong', { text: 'Class Session' }),
+      el('strong', { text: 'Class Rooms' }),
       btnSignOut
-    ]),
-    el('div', { className: 'session-step' }, [
-      btnNewSession,
-      el('p', { className: 'helper-caption', text: "Creates a new 4-letter QR room with 0 students for today's class." })
     ]),
     el('div', { className: 'session-step' }, [
       recentRoomsSelect,
       el('div', { style: 'margin-top:6px;display:flex;gap:6px;' }, [resumeCodeInput, btnLoadSession])
+    ]),
+    el('div', { className: 'session-step' }, [
+      el('div', { style: 'display:flex;flex-direction:column;gap:6px;' }, [classTitleInput, btnNewSession]),
+      el('p', { className: 'helper-caption', text: 'Creates a reusable 4-letter QR room for a class section.' })
     ]),
     sessionError
   ]);
@@ -135,9 +136,13 @@ export function buildHostDom(rootEl) {
     qFormError
   ]);
 
+  const btnClearQueue = el('button', { id: 'btnClearQueue', className: 'btn btn-ghost', type: 'button', text: 'Clear Queue' });
   const queueList = el('div', { id: 'queueList', className: 'queue-list' });
   const queueCard = el('section', { className: 'card' }, [
-    el('strong', { text: 'Question Queue' }),
+    el('div', { style: 'display:flex;justify-content:space-between;align-items:center;' }, [
+      el('strong', { text: 'Question Queue' }),
+      btnClearQueue
+    ]),
     el('div', { style: 'margin-top:8px;' }, [queueList])
   ]);
 
@@ -189,6 +194,13 @@ export function buildHostDom(rootEl) {
     ])
   ]);
 
+  const resetModalTitle = el('h2', { id: 'resetModalTitle', style: 'margin:0 0 8px;', text: 'Reset Quiz Scores?' });
+  const resetModalBody = el('p', {
+    id: 'resetModalBody',
+    className: 'muted-text',
+    style: 'margin:0 0 16px;',
+    text: 'Clear all student votes and reset everyone back to 0 so this quiz can be taken again? Joined students and questions stay in the room.'
+  });
   const btnCancelReset = el('button', { id: 'btnCancelReset', className: 'btn', type: 'button', text: 'Cancel' });
   const btnConfirmReset = el('button', { id: 'btnConfirmReset', className: 'btn btn-danger', type: 'button', text: 'Reset Quiz to 0' });
   const resetModalBackdrop = el('div', { id: 'resetModalBackdrop', className: 'modal-backdrop hidden' }, [
@@ -199,12 +211,8 @@ export function buildHostDom(rootEl) {
       'aria-labelledby': 'resetModalTitle',
       style: 'max-width:460px;'
     }, [
-      el('h2', { id: 'resetModalTitle', style: 'margin:0 0 8px;', text: 'Reset Quiz Scores?' }),
-      el('p', {
-        className: 'muted-text',
-        style: 'margin:0 0 16px;',
-        text: 'Clear all student votes and reset everyone back to 0 so this quiz can be taken again? Joined students and questions stay in the room.'
-      }),
+      resetModalTitle,
+      resetModalBody,
       el('div', { style: 'display:flex;justify-content:flex-end;gap:8px;' }, [btnCancelReset, btnConfirmReset])
     ])
   ]);
@@ -216,14 +224,14 @@ export function buildHostDom(rootEl) {
   return {
     hostRoomBadge, hostStatusBadge, hostCountBadge,
     btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz,
-    btnNewSession, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, sessionError,
+    btnNewSession, classTitleInput, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, sessionError,
     setTitleInput, btnSaveSet, questionSetsSelect, btnLoadSet, btnDeleteSet, setsStatus,
     csvFileInput, btnImportCsv, btnExportQuizCsv, btnDownloadTemplate, csvStatus,
     qModeSelect, qPromptInput, qXMin, qXMax, qYMin, qYMax, q2dFields, qMcqOptions, qCorrectSelect, qMcqFields,
-    btnSaveQueue, btnAddLaunch, qFormError, queueList,
+    btnSaveQueue, btnAddLaunch, qFormError, queueList, btnClearQueue,
     stageQuestionPrompt, clusterModeToggle, btnModeCurrent, btnModeEvolving,
     stageCanvasWrap, clusterSvg, mcqResultsContainer, qrFloating, qrCanvas, qrRoomLabel, qrUrlLabel,
     rosterModalBackdrop, btnCloseRoster, btnDownloadAttendance, rosterTableBody,
-    resetModalBackdrop, btnCancelReset, btnConfirmReset, stageTooltip
+    resetModalBackdrop, resetModalTitle, resetModalBody, btnCancelReset, btnConfirmReset, stageTooltip
   };
 }
