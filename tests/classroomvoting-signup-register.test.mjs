@@ -196,7 +196,10 @@ test('initRegisterApp gates form until VERIFIED, handles PENDING_CONFIRMATION, 4
     env.root.appendChild(confMount);
     await initRegisterApp({ createSupabaseClient: () => mkSb(async () => ({})), rootEl: confMount });
     assert.equal(confMount.querySelector('#regConfirmedNotice').classList.contains('hidden'), false);
-    assert.match(confMount.querySelector('#regConfirmedNotice').textContent, /Email confirmed!.*Welcome to Show of Hands.*Access Code/);
+    assert.equal(
+      confMount.querySelector('#regConfirmedNotice').textContent,
+      "Check your inbox for your 'Welcome to Show of Hands' email and click your personal registration link — or enter your email and 8-character Access Code below. If you can't find it, then check your spam."
+    );
     globalThis.window.location.search = '';
 
     gateMount.querySelector('#gateEmailInput').value = 'prof@school.edu';

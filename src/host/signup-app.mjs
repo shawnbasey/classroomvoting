@@ -105,7 +105,7 @@ export async function initSignupApp(opts = {}) {
         setMsg(dom.signupErrorMsg, data?.error || data?.message || `Signup failed (${res.status}).`);
         return;
       }
-      setMsg(dom.signupStatusMsg, data?.message || 'Check your email for your confirmation link and setup invite.');
+      setMsg(dom.signupStatusMsg, data?.message || "Check your email for your confirmation link and setup invite. If you can't find it, then check your spam.");
       dom.signupForm.reset?.();
     } catch (err) {
       setMsg(dom.signupErrorMsg, err?.message || 'Unable to submit signup.');

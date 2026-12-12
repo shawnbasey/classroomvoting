@@ -127,7 +127,7 @@ export async function initRegisterApp(opts = {}) {
     if (confirmedParam === '1') {
       setMsg(
         dom.regConfirmedNotice,
-        "Email confirmed! Check your inbox for your 'Welcome to Show of Hands' email and click your personal registration link — or enter your email and 8-character Access Code below."
+        "Check your inbox for your 'Welcome to Show of Hands' email and click your personal registration link — or enter your email and 8-character Access Code below. If you can't find it, then check your spam."
       );
     }
   }
