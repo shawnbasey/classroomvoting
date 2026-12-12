@@ -15,13 +15,6 @@ function isValidEmail(email) {
   return email.length > 3 && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function navigateToHost() {
-  const loc = globalThis.window?.location;
-  if (!loc) return;
-  if (typeof loc.assign === 'function') loc.assign('/classroom/voting/host');
-  else loc.href = '/classroom/voting/host';
-}
-
 function readAndClearOauthPrefs() {
   try {
     const raw = globalThis.sessionStorage?.getItem?.(OAUTH_STORAGE_KEY);
@@ -47,27 +40,6 @@ async function handleOauthSignupReturn({ sb, dom, seatStatus }) {
   if (!session?.access_token || !email) return;
 
   dom.signupFormWrap.classList.remove('hidden');
-  try {
-    const accRes = await fetch('/api/classroom/teacher-access', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'classroom-auth',
-        Authorization: `Bearer ${session.access_token}`
-      },
-      body: '{}'
-    });
-    const accData = await accRes.json().catch(() => null);
-    if (accRes.ok && accData?.status === 'READY') {
-      readAndClearOauthPrefs();
-      navigateToHost();
-      return;
-    }
-  } catch {
-    // Fall through to Sendy subscription if teacher-access check fails.
-  }
-
   const saved = readAndClearOauthPrefs();
   if (seatStatus.is_full) {
     setMsg(dom.signupErrorMsg, 'Beta Full (100/100 members)');
@@ -156,7 +128,7 @@ export async function initSignupApp(opts = {}) {
     try {
       const { error } = await sb.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: `${window.location.origin}/classroom/voting/signup?oauth=1` }
+        options: { redirectTo: `${window.location.origin}/classroom/voting/host` }
       });
       if (error) setMsg(dom.signupErrorMsg, error.message);
     } catch (err) {

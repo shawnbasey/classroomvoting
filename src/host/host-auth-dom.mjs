@@ -108,14 +108,16 @@ export function buildHostAuthDom(rootEl) {
     type: 'button',
     text: 'Sign Out'
   });
+  const newsletterInfoMsg = el('p', {
+    id: 'newsletterInfoMsg',
+    className: 'muted-text',
+    text: 'Free access requires an active Show of Hands newsletter subscription. Sign up below or click the confirmation link in your email, then try again.'
+  });
   const newsletterErrorMsg = el('p', { id: 'newsletterErrorMsg', className: 'error-text hidden' });
 
   const authStepNewsletter = el('div', { id: 'authStepNewsletter', className: 'auth-step hidden' }, [
     el('h2', { style: 'margin:0 0 6px;font-size:1.1rem;', text: 'Newsletter Subscription Required' }),
-    el('p', {
-      className: 'muted-text',
-      text: 'Free access requires an active Show of Hands newsletter subscription. Sign up below or click the confirmation link in your email, then try again.'
-    }),
+    newsletterInfoMsg,
     el('div', { className: 'auth-actions-row' }, [
       linkNewsletterSignup,
       btnCheckAgain,
@@ -148,6 +150,6 @@ export function buildHostAuthDom(rootEl) {
     btnGoogleAuth, googleAuthNote,
     authEmailInput, authPasswordInput, btnEmailAuthSubmit,
     authStatusMsg, authErrorMsg, linkGoToSignup,
-    authStepNewsletter, linkNewsletterSignup, btnCheckAgain, btnAuthSignOutStep, newsletterErrorMsg
+    authStepNewsletter, newsletterInfoMsg, linkNewsletterSignup, btnCheckAgain, btnAuthSignOutStep, newsletterErrorMsg
   };
 }

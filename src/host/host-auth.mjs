@@ -161,12 +161,50 @@ export async function resolveHostSession({ sb, rootEl, onReady }) {
   dom.btnAuthSignOutStep.addEventListener('click', () => performHostSignOut(sb, 'supabase'));
 
   const { data: sessionRes } = await sb.auth.getSession();
-  const initialToken = sessionRes?.session?.access_token;
+  const initialSession = sessionRes?.session;
+  const initialToken = initialSession?.access_token;
   if (initialToken) {
+    activeAccessToken = initialToken;
+    let oauthRaw = null;
     try {
-      await exchangeAccessToken(initialToken);
-    } catch (err) {
-      setMsg(dom.authErrorMsg, err?.message || 'Session expired. Please sign in again.');
+      oauthRaw = globalThis.sessionStorage?.getItem?.('soh_oauth_signup');
+      if (oauthRaw) globalThis.sessionStorage?.removeItem?.('soh_oauth_signup');
+    } catch {}
+    if (oauthRaw && initialSession?.user?.email) {
+      let saved = null;
+      try { saved = JSON.parse(oauthRaw); } catch {}
+      const user = initialSession.user;
+      const meta = user.user_metadata || {};
+      const googleName = String(meta.full_name || meta.name || user.email.split('@')[0] || 'Teacher').trim().slice(0, 120);
+      let statusMsg = "Check your email to confirm your Show of Hands access and receive your login link. If you can't find it, then check your spam.";
+      try {
+        const subRes = await fetch('/api/subscribe', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: googleName, email: user.email, hp: '', type: 'show-of-hands',
+            Releases: true, AI: Boolean(saved?.AI), Travel: Boolean(saved?.Travel)
+          })
+        });
+        const subData = await subRes.json().catch(() => null);
+        if (!subRes.ok || subData?.ok === false) {
+          setMsg(dom.newsletterErrorMsg, subData?.error || subData?.message || `Signup failed (${subRes.status}).`);
+        } else if (subData?.message) {
+          statusMsg = subData.message;
+        }
+      } catch (err) {
+        setMsg(dom.newsletterErrorMsg, err?.message || 'Unable to submit signup.');
+      }
+      dom.authStepSignin.classList.add('hidden');
+      dom.authStepNewsletter.classList.remove('hidden');
+      if (dom.newsletterInfoMsg) dom.newsletterInfoMsg.textContent = statusMsg;
+    } else {
+      try {
+        await exchangeAccessToken(initialToken);
+      } catch (err) {
+        setMsg(dom.authErrorMsg, err?.message || 'Session expired. Please sign in again.');
+      }
     }
   }
 }

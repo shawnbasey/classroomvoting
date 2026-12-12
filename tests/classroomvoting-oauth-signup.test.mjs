@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initSignupApp } from '../src/host/signup-app.mjs';
 import { initRegisterApp } from '../src/host/register-app.mjs';
+import { resolveHostSession } from '../src/host/host-auth.mjs';
 
 function createOauthDomEnv(search = '') {
   class FakeClassList {
@@ -68,19 +69,18 @@ function createOauthDomEnv(search = '') {
   };
 }
 
-test('Google OAuth signup saves interests, redirects to ?oauth=1, auto-subscribes unconfirmed users, and unlocks READY users', async () => {
+test('Google OAuth signup redirects to /host, always calls /api/subscribe, and prompts confirmation before unlock', async () => {
   const env = createOauthDomEnv('');
   try {
     const oauthCalls = [];
     const fetchCalls = [];
-    let accessStatus = 'NEEDS_NEWSLETTER_SUBSCRIPTION';
     let currentSession = null;
 
     globalThis.fetch = async (url, init) => {
       const body = init?.body ? JSON.parse(init.body) : null;
       fetchCalls.push({ url, headers: init?.headers, body });
       if (url === '/api/classroom/teacher-access') {
-        return { ok: true, status: 200, json: async () => ({ ok: true, status: accessStatus }) };
+        return { ok: true, status: 200, json: async () => ({ ok: true, status: 'READY', email: 'facutsciam@gmail.com', isAdmin: true, hostKey: 'a'.repeat(64) }) };
       }
       if (url === '/api/subscribe') {
         return { ok: true, status: 200, json: async () => ({ ok: true, message: "Check your email to confirm your Show of Hands access and receive your login link. If you can't find it, then check your spam." }) };
@@ -96,7 +96,7 @@ test('Google OAuth signup saves interests, redirects to ?oauth=1, auto-subscribe
       }
     };
 
-    // 1. Clicking Sign up with Google stores interest selections and triggers OAuth redirect (form visible immediately on load)
+    // 1. Clicking Sign up with Google stores interest selections and redirects to /classroom/voting/host
     const m1 = document.createElement('div');
     env.root.appendChild(m1);
     await initSignupApp({ createSupabaseClient: () => sb, rootEl: m1 });
@@ -107,42 +107,47 @@ test('Google OAuth signup saves interests, redirects to ?oauth=1, auto-subscribe
 
     assert.equal(oauthCalls.length, 1);
     assert.equal(oauthCalls[0].provider, 'google');
-    assert.equal(oauthCalls[0].options.redirectTo, 'https://www.saintfacetious.com/classroom/voting/signup?oauth=1');
+    assert.equal(oauthCalls[0].options.redirectTo, 'https://www.saintfacetious.com/classroom/voting/host');
     assert.deepEqual(JSON.parse(env.ssStore.get('soh_oauth_signup')), { AI: true, Travel: false });
 
-    // 2. Returning on ?oauth=1 with active session + NEEDS_NEWSLETTER_SUBSCRIPTION auto-subscribes with saved interests
-    globalThis.window.location.search = '?oauth=1';
+    // 2. Landing on /classroom/voting/host with soh_oauth_signup subscribes via /api/subscribe & shows #authStepNewsletter (even for admin)
     currentSession = {
-      access_token: 'jwt-google-123',
-      user: { email: 'prof.ada@gmail.com', user_metadata: { full_name: 'Prof. Ada' } }
+      access_token: 'jwt-google-admin',
+      user: { email: 'facutsciam@gmail.com', user_metadata: { full_name: 'Shawn Admin' } }
     };
+    const hostMount = document.createElement('div');
+    env.root.appendChild(hostMount);
+    const readyCalls = [];
+    await resolveHostSession({ sb, rootEl: hostMount, onReady: (info) => readyCalls.push(info) });
+
+    assert.equal(env.ssStore.has('soh_oauth_signup'), false);
+    assert.equal(readyCalls.length, 0);
+    assert.equal(fetchCalls.some((c) => c.url === '/api/classroom/teacher-access'), false);
+    const hostSub = fetchCalls.find((c) => c.url === '/api/subscribe');
+    assert.deepEqual(hostSub.body, {
+      name: 'Shawn Admin', email: 'facutsciam@gmail.com', hp: '', type: 'show-of-hands',
+      Releases: true, AI: true, Travel: false
+    });
+    assert.equal(hostMount.querySelector('#authStepSignin').classList.contains('hidden'), true);
+    assert.equal(hostMount.querySelector('#authStepNewsletter').classList.contains('hidden'), false);
+    assert.match(hostMount.querySelector('#newsletterInfoMsg').textContent, /check your spam/);
+
+    // Clicking #btnCheckAgain afterwards unlocks via teacher-access when READY
+    await hostMount.querySelector('#btnCheckAgain').click();
+    assert.equal(fetchCalls.some((c) => c.url === '/api/classroom/teacher-access'), true);
+    assert.equal(readyCalls.length, 1);
+    assert.equal(readyCalls[0].email, 'facutsciam@gmail.com');
+
+    // 3. Direct ?oauth=1 hit on /signup also always calls /api/subscribe without skipping via teacher-access
+    fetchCalls.length = 0;
+    globalThis.window.location.search = '?oauth=1';
     const m2 = document.createElement('div');
     env.root.appendChild(m2);
     await initSignupApp({ createSupabaseClient: () => sb, rootEl: m2 });
-
-    assert.equal(m2.querySelector('#signupFormWrap').classList.contains('hidden'), false);
-    assert.equal(env.ssStore.has('soh_oauth_signup'), false);
-    const accessCall = fetchCalls.find((c) => c.url === '/api/classroom/teacher-access');
-    assert.equal(accessCall.headers.Authorization, 'Bearer jwt-google-123');
-    assert.equal(accessCall.headers['X-Requested-With'], 'classroom-auth');
-    const subCall = fetchCalls.find((c) => c.url === '/api/subscribe');
-    assert.deepEqual(subCall.body, {
-      name: 'Prof. Ada', email: 'prof.ada@gmail.com', hp: '', type: 'show-of-hands',
-      Releases: true, AI: true, Travel: false
-    });
+    assert.equal(fetchCalls.some((c) => c.url === '/api/classroom/teacher-access'), false);
+    assert.equal(fetchCalls.some((c) => c.url === '/api/subscribe'), true);
     assert.match(m2.querySelector('#signupStatusMsg').textContent, /check your spam/);
     assert.equal(m2.querySelector('#linkOauthOpenConsole').classList.contains('hidden'), false);
-    assert.equal(m2.querySelector('#linkOauthOpenConsole').getAttribute('href'), '/classroom/voting/host');
-    assert.equal(env.assignedUrls.length, 0);
-
-    // 3. Returning on ?oauth=1 when already READY redirects immediately to /classroom/voting/host
-    fetchCalls.length = 0;
-    accessStatus = 'READY';
-    const m3 = document.createElement('div');
-    env.root.appendChild(m3);
-    await initSignupApp({ createSupabaseClient: () => sb, rootEl: m3 });
-    assert.equal(env.assignedUrls[0], '/classroom/voting/host');
-    assert.equal(fetchCalls.some((c) => c.url === '/api/subscribe'), false);
   } finally { env.restore(); }
 });
 
