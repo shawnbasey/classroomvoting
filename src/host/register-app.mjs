@@ -125,6 +125,31 @@ export async function initRegisterApp(opts = {}) {
     dom.registerInviteGate.classList.remove('hidden');
     dom.registerAccountFormWrap.classList.add('hidden');
     if (confirmedParam === '1') {
+      if (sb?.auth?.getSession) {
+        try {
+          const sessionRes = await sb.auth.getSession();
+          const token = sessionRes?.data?.session?.access_token;
+          if (token) {
+            const accRes = await fetch('/api/classroom/teacher-access', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'classroom-auth',
+                Authorization: `Bearer ${token}`
+              },
+              body: '{}'
+            });
+            const accData = await accRes.json().catch(() => null);
+            if (accRes.ok && accData?.status === 'READY') {
+              navigateToHost();
+              return dom;
+            }
+          }
+        } catch {
+          // Fall back to showing the confirmed notice banner.
+        }
+      }
       setMsg(
         dom.regConfirmedNotice,
         "Check your inbox for your 'Welcome to Show of Hands' email and click your personal registration link — or enter your email and 8-character Access Code below. If you can't find it, then check your spam."

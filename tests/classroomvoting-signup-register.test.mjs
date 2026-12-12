@@ -93,11 +93,12 @@ test('initSignupApp reveals form on CTA click, enforces beta-full disable, valid
     assert.equal(openMount.querySelector('#signupFormWrap').classList.contains('hidden'), false);
     assert.equal(document.activeElement, openMount.querySelector('#signupNameInput'));
 
-    // Interest fieldset & checkboxes render above submit button
-    const formChildren = openMount.querySelector('#signupForm').children;
-    const fieldsetIdx = formChildren.findIndex((n) => n.id === 'signupInterestsFieldset');
-    const submitIdx = formChildren.findIndex((n) => n.id === 'btnSignupSubmit');
-    assert.ok(fieldsetIdx >= 0 && fieldsetIdx < submitIdx);
+    // Interest fieldset & Google button render inside #signupFormWrap above #signupForm
+    const wrapChildren = openMount.querySelector('#signupFormWrap').children;
+    const fieldsetIdx = wrapChildren.findIndex((n) => n.id === 'signupInterestsFieldset');
+    const googleIdx = wrapChildren.findIndex((n) => n.id === 'btnGoogleSignup');
+    const formIdx = wrapChildren.findIndex((n) => n.id === 'signupForm');
+    assert.ok(fieldsetIdx >= 0 && fieldsetIdx < googleIdx && googleIdx < formIdx);
     assert.equal(openMount.querySelector('.signup-interests-legend').textContent, 'What are you interested in?');
     assert.match(openMount.querySelector('.signup-interests-note').textContent, /Product updates/);
     const aiBox = openMount.querySelector('#interestAiCheckbox');
@@ -150,6 +151,7 @@ test('initSignupApp reveals form on CTA click, enforces beta-full disable, valid
     const fullSb = { rpc: async () => ({ data: { seats_taken: 100, seats_max: 100, is_full: true }, error: null }) };
     await initSignupApp({ createSupabaseClient: () => fullSb, rootEl: fullMount });
     assert.equal(fullMount.querySelector('#btnSignupSubmit').disabled, true);
+    assert.equal(fullMount.querySelector('#btnGoogleSignup').disabled, true);
     assert.equal(fullMount.querySelector('#interestAiCheckbox').disabled, true);
     assert.equal(fullMount.querySelector('#interestTravelCheckbox').disabled, true);
     assert.equal(fullMount.querySelector('#signupFullNotice').classList.contains('hidden'), false);

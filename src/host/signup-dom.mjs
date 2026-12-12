@@ -118,6 +118,13 @@ export function buildSignupDom(rootEl) {
     })
   ]);
 
+  const btnGoogleSignup = el('button', {
+    id: 'btnGoogleSignup',
+    className: 'btn btn-primary auth-google-btn',
+    type: 'button',
+    text: 'Sign up with Google'
+  });
+
   const btnSignupSubmit = el('button', {
     id: 'btnSignupSubmit',
     className: 'btn btn-success',
@@ -126,6 +133,12 @@ export function buildSignupDom(rootEl) {
   });
 
   const signupStatusMsg = el('p', { id: 'signupStatusMsg', className: 'muted-text hidden' });
+  const linkOauthOpenConsole = el('a', {
+    id: 'linkOauthOpenConsole',
+    className: 'btn btn-success hidden',
+    href: '/classroom/voting/host',
+    text: 'I Confirmed My Email — Open Console →'
+  });
   const signupErrorMsg = el('p', { id: 'signupErrorMsg', className: 'error-text hidden' });
 
   const signupForm = el('form', { id: 'signupForm', className: 'auth-fields' }, [
@@ -134,13 +147,16 @@ export function buildSignupDom(rootEl) {
     el('label', { className: 'field-label', for: 'signupEmailInput', text: 'School or Personal Email' }),
     signupEmailInput,
     signupHpInput,
-    signupInterestsFieldset,
     btnSignupSubmit,
     signupStatusMsg,
+    linkOauthOpenConsole,
     signupErrorMsg
   ]);
 
   const signupFormWrap = el('div', { id: 'signupFormWrap', className: 'auth-fields hidden' }, [
+    signupInterestsFieldset,
+    btnGoogleSignup,
+    el('div', { className: 'auth-divider' }, [el('span', { text: 'or with email' })]),
     signupForm
   ]);
 
@@ -178,6 +194,6 @@ export function buildSignupDom(rootEl) {
     btnRevealSignupForm, signupFullNotice, signupFormWrap, signupForm,
     signupNameInput, signupEmailInput, signupHpInput,
     signupInterestsFieldset, interestAiCheckbox, interestTravelCheckbox,
-    btnSignupSubmit, signupStatusMsg, signupErrorMsg
+    btnGoogleSignup, btnSignupSubmit, signupStatusMsg, linkOauthOpenConsole, signupErrorMsg
   };
 }
