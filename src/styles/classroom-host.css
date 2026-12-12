@@ -145,8 +145,14 @@
 .auth-footer-link { color: var(--accent); font-weight: 600; text-decoration: none; }
 .auth-footer-link:hover { text-decoration: underline; }
 .signup-intro { margin: 0; font-size: 0.9rem; line-height: 1.45; color: var(--muted); }
-.signup-cta-wrap { padding-top: 10px; border-top: 1px solid var(--border); }
-.signup-cta-btn { width: 100%; white-space: normal; text-align: center; line-height: 1.35; padding: 11px 14px; }
+.signup-section-heading {
+  margin: 4px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
 .signup-interests {
   border: 1px solid var(--border);
   border-radius: 10px;

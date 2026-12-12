@@ -41,10 +41,9 @@ export function buildSignupDom(rootEl) {
     text: 'Sign In →'
   });
 
-  const btnRevealSignupForm = el('button', {
-    id: 'btnRevealSignupForm',
-    className: 'btn btn-primary signup-cta-btn',
-    type: 'button',
+  const signupSectionHeading = el('h2', {
+    id: 'signupSectionHeading',
+    className: 'signup-section-heading',
     text: 'Sign up for our newsletter to use Show of Hands for free.'
   });
 
@@ -153,7 +152,7 @@ export function buildSignupDom(rootEl) {
     signupErrorMsg
   ]);
 
-  const signupFormWrap = el('div', { id: 'signupFormWrap', className: 'auth-fields hidden' }, [
+  const signupFormWrap = el('div', { id: 'signupFormWrap', className: 'auth-fields' }, [
     signupInterestsFieldset,
     btnGoogleSignup,
     el('div', { className: 'auth-divider' }, [el('span', { text: 'or with email' })]),
@@ -180,9 +179,7 @@ export function buildSignupDom(rootEl) {
       linkGoToHost
     ]),
     signupFullNotice,
-    el('div', { className: 'signup-cta-wrap' }, [
-      btnRevealSignupForm
-    ]),
+    signupSectionHeading,
     signupFormWrap
   ]);
 
@@ -191,7 +188,7 @@ export function buildSignupDom(rootEl) {
 
   return {
     main, card, seatStatusBadge, linkGoToHost,
-    btnRevealSignupForm, signupFullNotice, signupFormWrap, signupForm,
+    signupSectionHeading, signupFullNotice, signupFormWrap, signupForm,
     signupNameInput, signupEmailInput, signupHpInput,
     signupInterestsFieldset, interestAiCheckbox, interestTravelCheckbox,
     btnGoogleSignup, btnSignupSubmit, signupStatusMsg, linkOauthOpenConsole, signupErrorMsg

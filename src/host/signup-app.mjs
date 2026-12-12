@@ -136,11 +136,6 @@ export async function initSignupApp(opts = {}) {
     dom.signupFullNotice.classList.remove('hidden');
   }
 
-  dom.btnRevealSignupForm.addEventListener('click', () => {
-    dom.signupFormWrap.classList.remove('hidden');
-    dom.signupNameInput.focus?.();
-  });
-
   let inFlight = false;
   dom.btnGoogleSignup?.addEventListener('click', async () => {
     if (inFlight || seatStatus.is_full) return;

@@ -60,7 +60,7 @@ function createDomEnv(search = '') {
   };
 }
 
-test('initSignupApp reveals form on CTA click, enforces beta-full disable, validates, and POSTs /api/subscribe', async () => {
+test('initSignupApp renders form + interests visible on load, enforces beta-full disable, validates, and POSTs /api/subscribe', async () => {
   const env = createDomEnv();
   try {
     const subscribeCalls = [];
@@ -87,11 +87,9 @@ test('initSignupApp reveals form on CTA click, enforces beta-full disable, valid
     assert.equal(openMount.querySelectorAll('aside').length, 0);
     assert.equal(openMount.querySelector('#seatStatusBadge').textContent, 'BETA SEATS: 14 / 100 CLAIMED');
     assert.equal(openMount.querySelector('#linkGoToHost').getAttribute('href'), '/classroom/voting/host');
-    assert.equal(openMount.querySelector('#signupFormWrap').classList.contains('hidden'), true);
-
-    await openMount.querySelector('#btnRevealSignupForm').click();
+    assert.equal(openMount.querySelector('#signupSectionHeading').textContent, 'Sign up for our newsletter to use Show of Hands for free.');
     assert.equal(openMount.querySelector('#signupFormWrap').classList.contains('hidden'), false);
-    assert.equal(document.activeElement, openMount.querySelector('#signupNameInput'));
+    assert.equal(openMount.querySelector('#btnRevealSignupForm'), null);
 
     // Interest fieldset & Google button render inside #signupFormWrap above #signupForm
     const wrapChildren = openMount.querySelector('#signupFormWrap').children;
@@ -192,8 +190,10 @@ test('initRegisterApp gates form until VERIFIED, handles PENDING_CONFIRMATION, 4
     assert.equal(gateMount.querySelector('#regConfirmedNotice').classList.contains('hidden'), true);
     assert.equal(gateMount.querySelector('#regConfirmedNotice').getAttribute('role'), 'status');
 
-    // Case 1b: ?confirmed=1 without ?invite= unhides #regConfirmedNotice
+    // Case 1b: ?confirmed=1 without ?invite= and NEEDS_CODE unhides #regConfirmedNotice
     globalThis.window.location.search = '?confirmed=1';
+    const prevVerifyHandler = verifyHandler;
+    verifyHandler = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, status: 'NEEDS_CODE' }) });
     const confMount = document.createElement('div');
     env.root.appendChild(confMount);
     await initRegisterApp({ createSupabaseClient: () => mkSb(async () => ({})), rootEl: confMount });
@@ -202,6 +202,8 @@ test('initRegisterApp gates form until VERIFIED, handles PENDING_CONFIRMATION, 4
       confMount.querySelector('#regConfirmedNotice').textContent,
       "Check your inbox for your 'Welcome to Show of Hands' email and click your personal registration link — or enter your email and 8-character Access Code below. If you can't find it, then check your spam."
     );
+    verifyHandler = prevVerifyHandler;
+    verifyCalls.length = 0;
     globalThis.window.location.search = '';
 
     gateMount.querySelector('#gateEmailInput').value = 'prof@school.edu';

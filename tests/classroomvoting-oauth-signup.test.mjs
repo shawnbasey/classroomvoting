@@ -96,11 +96,11 @@ test('Google OAuth signup saves interests, redirects to ?oauth=1, auto-subscribe
       }
     };
 
-    // 1. Clicking Sign up with Google stores interest selections and triggers OAuth redirect
+    // 1. Clicking Sign up with Google stores interest selections and triggers OAuth redirect (form visible immediately on load)
     const m1 = document.createElement('div');
     env.root.appendChild(m1);
     await initSignupApp({ createSupabaseClient: () => sb, rootEl: m1 });
-    await m1.querySelector('#btnRevealSignupForm').click();
+    assert.equal(m1.querySelector('#signupFormWrap').classList.contains('hidden'), false);
     m1.querySelector('#interestAiCheckbox').checked = true;
     m1.querySelector('#interestTravelCheckbox').checked = false;
     await m1.querySelector('#btnGoogleSignup').click();
@@ -146,15 +146,21 @@ test('Google OAuth signup saves interests, redirects to ?oauth=1, auto-subscribe
   } finally { env.restore(); }
 });
 
-test('initRegisterApp ?confirmed=1 auto-redirects active Google OAuth session when teacher-access is READY', async () => {
+test('initRegisterApp ?confirmed=1 auto-redirects READY OAuth session, unlocks password form via {confirmed:true} cookie, or shows notice on NEEDS_CODE', async () => {
   const env = createOauthDomEnv('?confirmed=1');
   try {
     let accessStatus = 'READY';
+    let verifyStatus = { ok: true, status: 'NEEDS_CODE' };
     const accessCalls = [];
+    const verifyCalls = [];
     globalThis.fetch = async (url, init) => {
       if (url === '/api/classroom/teacher-access') {
         accessCalls.push(init.headers);
         return { ok: true, status: 200, json: async () => ({ ok: true, status: accessStatus }) };
+      }
+      if (url === '/api/classroom/verify-invite') {
+        verifyCalls.push(JSON.parse(init.body));
+        return { ok: true, status: 200, json: async () => verifyStatus };
       }
       return { ok: true, status: 200, json: async () => ({}) };
     };
@@ -170,12 +176,25 @@ test('initRegisterApp ?confirmed=1 auto-redirects active Google OAuth session wh
     assert.equal(accessCalls[0]['X-Requested-With'], 'classroom-auth');
     assert.equal(env.assignedUrls[0], '/classroom/voting/host');
 
-    // If not READY yet, falls back to displaying #regConfirmedNotice
+    // Cookie-verified email user skips Access Code gate and lands directly on Create Password form
     accessStatus = 'NEEDS_NEWSLETTER_SUBSCRIPTION';
+    verifyStatus = { ok: true, status: 'VERIFIED', email: 'cookie@school.edu' };
+    const mCookie = document.createElement('div');
+    env.root.appendChild(mCookie);
+    await initRegisterApp({ createSupabaseClient: () => sb, rootEl: mCookie });
+    assert.deepEqual(verifyCalls[0], { confirmed: true });
+    assert.equal(mCookie.querySelector('#registerInviteGate').classList.contains('hidden'), true);
+    assert.equal(mCookie.querySelector('#registerAccountFormWrap').classList.contains('hidden'), false);
+    assert.equal(mCookie.querySelector('#regEmailInput').value, 'cookie@school.edu');
+    assert.equal(mCookie.querySelector('#regEmailInput').readOnly, true);
+
+    // Cross-device NEEDS_CODE falls back to showing #regConfirmedNotice
+    verifyStatus = { ok: true, status: 'NEEDS_CODE' };
     const mFallback = document.createElement('div');
     env.root.appendChild(mFallback);
     await initRegisterApp({ createSupabaseClient: () => sb, rootEl: mFallback });
     assert.equal(env.assignedUrls.length, 1);
+    assert.equal(mFallback.querySelector('#registerInviteGate').classList.contains('hidden'), false);
     assert.equal(mFallback.querySelector('#regConfirmedNotice').classList.contains('hidden'), false);
   } finally { env.restore(); }
 });
