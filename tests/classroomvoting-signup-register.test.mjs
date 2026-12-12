@@ -21,7 +21,7 @@ function createDomEnv(search = '') {
       this.classList = new FakeClassList(this);
     }
     focus() { if (globalThis.document) globalThis.document.activeElement = this; }
-    reset() { this.findAll((n) => n.tagName === 'INPUT').forEach((i) => { i.value = ''; }); }
+    reset() { this.findAll((n) => n.tagName === 'INPUT').forEach((i) => { i.value = ''; i.checked = false; }); }
     get className() { return this._cls; }
     set className(v) { this._cls = String(v ?? ''); }
     setAttribute(k, v) { const s = String(v); this.attrs.set(k, s); if (k === 'id') this.id = s; if (k === 'class') this._cls = s; }
@@ -93,6 +93,20 @@ test('initSignupApp reveals form on CTA click, enforces beta-full disable, valid
     assert.equal(openMount.querySelector('#signupFormWrap').classList.contains('hidden'), false);
     assert.equal(document.activeElement, openMount.querySelector('#signupNameInput'));
 
+    // Interest fieldset & checkboxes render above submit button
+    const formChildren = openMount.querySelector('#signupForm').children;
+    const fieldsetIdx = formChildren.findIndex((n) => n.id === 'signupInterestsFieldset');
+    const submitIdx = formChildren.findIndex((n) => n.id === 'btnSignupSubmit');
+    assert.ok(fieldsetIdx >= 0 && fieldsetIdx < submitIdx);
+    assert.equal(openMount.querySelector('.signup-interests-legend').textContent, 'What are you interested in?');
+    assert.match(openMount.querySelector('.signup-interests-note').textContent, /Product updates/);
+    const aiBox = openMount.querySelector('#interestAiCheckbox');
+    const travelBox = openMount.querySelector('#interestTravelCheckbox');
+    assert.equal(aiBox.getAttribute('type'), 'checkbox');
+    assert.equal(aiBox.getAttribute('name'), 'AI');
+    assert.equal(travelBox.getAttribute('type'), 'checkbox');
+    assert.equal(travelBox.getAttribute('name'), 'Travel');
+
     // Validation blocks bad input
     openMount.querySelector('#signupNameInput').value = '  ';
     openMount.querySelector('#signupEmailInput').value = 'bad-email';
@@ -100,9 +114,10 @@ test('initSignupApp reveals form on CTA click, enforces beta-full disable, valid
     assert.equal(subscribeCalls.length, 0);
     assert.match(openMount.querySelector('#signupErrorMsg').textContent, /name/i);
 
-    // Valid submit + double-submit guard
+    // Valid submit + double-submit guard + topic flags
     openMount.querySelector('#signupNameInput').value = 'Prof. Ada';
     openMount.querySelector('#signupEmailInput').value = 'ada@school.edu';
+    aiBox.checked = true;
     const p1 = openMount.querySelector('#signupForm').dispatch('submit');
     const p2 = openMount.querySelector('#signupForm').dispatch('submit');
     assert.equal(subscribeCalls.length, 1);
@@ -111,22 +126,32 @@ test('initSignupApp reveals form on CTA click, enforces beta-full disable, valid
     await Promise.all([p1, p2]);
     assert.equal(subscribeCalls.length, 1);
     assert.equal(subscribeCalls[0].headers['Content-Type'], 'application/json');
-    assert.deepEqual(subscribeCalls[0].body, { name: 'Prof. Ada', email: 'ada@school.edu', hp: '', type: 'show-of-hands' });
+    assert.deepEqual(subscribeCalls[0].body, {
+      name: 'Prof. Ada', email: 'ada@school.edu', hp: '', type: 'show-of-hands',
+      Releases: true, AI: true, Travel: false
+    });
     assert.equal(openMount.querySelector('#signupStatusMsg').textContent, 'Confirmation link sent!');
 
     // Error response
     nextOk = false;
     openMount.querySelector('#signupNameInput').value = 'Prof. Ada';
     openMount.querySelector('#signupEmailInput').value = 'ada@school.edu';
+    travelBox.checked = true;
     await openMount.querySelector('#signupForm').dispatch('submit');
+    assert.deepEqual(subscribeCalls[1].body, {
+      name: 'Prof. Ada', email: 'ada@school.edu', hp: '', type: 'show-of-hands',
+      Releases: true, AI: false, Travel: true
+    });
     assert.match(openMount.querySelector('#signupErrorMsg').textContent, /Already subscribed/);
 
-    // Beta Full disables submit and shows notice
+    // Beta Full disables submit + interest checkboxes and shows notice
     const fullMount = document.createElement('div');
     env.root.appendChild(fullMount);
     const fullSb = { rpc: async () => ({ data: { seats_taken: 100, seats_max: 100, is_full: true }, error: null }) };
     await initSignupApp({ createSupabaseClient: () => fullSb, rootEl: fullMount });
     assert.equal(fullMount.querySelector('#btnSignupSubmit').disabled, true);
+    assert.equal(fullMount.querySelector('#interestAiCheckbox').disabled, true);
+    assert.equal(fullMount.querySelector('#interestTravelCheckbox').disabled, true);
     assert.equal(fullMount.querySelector('#signupFullNotice').classList.contains('hidden'), false);
     assert.match(fullMount.querySelector('#signupFullNotice').textContent, /Beta Full \(100\/100 members\)/);
   } finally { env.restore(); }
@@ -162,6 +187,17 @@ test('initRegisterApp gates form until VERIFIED, handles PENDING_CONFIRMATION, 4
     assert.equal(gateMount.querySelectorAll('aside').length, 0);
     assert.equal(gateMount.querySelector('#registerInviteGate').classList.contains('hidden'), false);
     assert.equal(gateMount.querySelector('#registerAccountFormWrap').classList.contains('hidden'), true);
+    assert.equal(gateMount.querySelector('#regConfirmedNotice').classList.contains('hidden'), true);
+    assert.equal(gateMount.querySelector('#regConfirmedNotice').getAttribute('role'), 'status');
+
+    // Case 1b: ?confirmed=1 without ?invite= unhides #regConfirmedNotice
+    globalThis.window.location.search = '?confirmed=1';
+    const confMount = document.createElement('div');
+    env.root.appendChild(confMount);
+    await initRegisterApp({ createSupabaseClient: () => mkSb(async () => ({})), rootEl: confMount });
+    assert.equal(confMount.querySelector('#regConfirmedNotice').classList.contains('hidden'), false);
+    assert.match(confMount.querySelector('#regConfirmedNotice').textContent, /Email confirmed!.*Welcome to Show of Hands.*Access Code/);
+    globalThis.window.location.search = '';
 
     gateMount.querySelector('#gateEmailInput').value = 'prof@school.edu';
     gateMount.querySelector('#gateCodeInput').value = 'ABCD-1234';

@@ -59,7 +59,15 @@ export function buildRegisterDom(rootEl) {
     text: "Don't have an invite yet? Sign up for free →"
   });
 
+  const regConfirmedNotice = el('p', {
+    id: 'regConfirmedNotice',
+    className: 'auth-notice hidden',
+    role: 'status',
+    text: ''
+  });
+
   const registerInviteGate = el('div', { id: 'registerInviteGate', className: 'auth-step' }, [
+    regConfirmedNotice,
     el('p', {
       className: 'muted-text',
       text: 'Enter the email and access code from your Show of Hands confirmation email to unlock account creation.'
@@ -184,7 +192,7 @@ export function buildRegisterDom(rootEl) {
 
   return {
     main, card, registerCheckingMsg,
-    registerInviteGate, gateEmailInput, gateCodeInput, btnVerifyCode, linkGateSignup,
+    registerInviteGate, regConfirmedNotice, gateEmailInput, gateCodeInput, btnVerifyCode, linkGateSignup,
     registerPendingWrap, btnVerifyAgain, btnShowCodeGate, linkPendingSignup,
     registerErrorWrap, registerErrorMsg, linkErrorSignup,
     registerAccountFormWrap, regEmailInput, regPasswordInput,

@@ -9,7 +9,7 @@ function el(tag, attrs = {}, children = []) {
     else if (['id', 'type', 'name', 'placeholder', 'value', 'for', 'maxlength', 'autocomplete'].includes(k)) {
       if (k === 'for' || k === 'maxlength') node.setAttribute(k, v);
       else node[k] = v;
-      if (k === 'name') node.setAttribute('name', v);
+      if (k === 'name' || k === 'type') node.setAttribute(k, v);
     } else if (k === 'required') {
       node.required = Boolean(v);
       if (v) node.setAttribute('required', '');
@@ -83,6 +83,41 @@ export function buildSignupDom(rootEl) {
     'aria-hidden': 'true'
   });
 
+  const interestAiCheckbox = el('input', {
+    id: 'interestAiCheckbox',
+    type: 'checkbox',
+    name: 'AI',
+    className: 'signup-interest-input'
+  });
+
+  const interestTravelCheckbox = el('input', {
+    id: 'interestTravelCheckbox',
+    type: 'checkbox',
+    name: 'Travel',
+    className: 'signup-interest-input'
+  });
+
+  const signupInterestsFieldset = el('fieldset', {
+    id: 'signupInterestsFieldset',
+    className: 'signup-interests'
+  }, [
+    el('legend', { className: 'signup-interests-legend', text: 'What are you interested in?' }),
+    el('div', { className: 'signup-interest-chips' }, [
+      el('label', { className: 'signup-interest-chip', for: 'interestAiCheckbox' }, [
+        interestAiCheckbox,
+        el('span', { text: 'AI' })
+      ]),
+      el('label', { className: 'signup-interest-chip', for: 'interestTravelCheckbox' }, [
+        interestTravelCheckbox,
+        el('span', { text: 'Travel' })
+      ])
+    ]),
+    el('p', {
+      className: 'helper-caption signup-interests-note',
+      text: 'Your free Show of Hands account automatically includes Product updates.'
+    })
+  ]);
+
   const btnSignupSubmit = el('button', {
     id: 'btnSignupSubmit',
     className: 'btn btn-success',
@@ -99,6 +134,7 @@ export function buildSignupDom(rootEl) {
     el('label', { className: 'field-label', for: 'signupEmailInput', text: 'School or Personal Email' }),
     signupEmailInput,
     signupHpInput,
+    signupInterestsFieldset,
     btnSignupSubmit,
     signupStatusMsg,
     signupErrorMsg
@@ -140,7 +176,8 @@ export function buildSignupDom(rootEl) {
   return {
     main, card, seatStatusBadge, linkGoToHost,
     btnRevealSignupForm, signupFullNotice, signupFormWrap, signupForm,
-    signupNameInput, signupEmailInput, signupHpInput, btnSignupSubmit,
-    signupStatusMsg, signupErrorMsg
+    signupNameInput, signupEmailInput, signupHpInput,
+    signupInterestsFieldset, interestAiCheckbox, interestTravelCheckbox,
+    btnSignupSubmit, signupStatusMsg, signupErrorMsg
   };
 }

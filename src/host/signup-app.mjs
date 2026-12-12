@@ -46,6 +46,8 @@ export async function initSignupApp(opts = {}) {
   dom.seatStatusBadge.textContent = `BETA SEATS: ${seatStatus.seats_taken ?? 0} / ${seatStatus.seats_max ?? 100} CLAIMED`;
   if (seatStatus.is_full) {
     dom.btnSignupSubmit.disabled = true;
+    if (dom.interestAiCheckbox) dom.interestAiCheckbox.disabled = true;
+    if (dom.interestTravelCheckbox) dom.interestTravelCheckbox.disabled = true;
     dom.signupFullNotice.textContent = 'Beta Full (100/100 members) — New signups are currently paused.';
     dom.signupFullNotice.classList.remove('hidden');
   }
@@ -87,7 +89,15 @@ export async function initSignupApp(opts = {}) {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, hp, type: 'show-of-hands' })
+        body: JSON.stringify({
+          name,
+          email,
+          hp,
+          type: 'show-of-hands',
+          Releases: true,
+          AI: Boolean(dom.interestAiCheckbox?.checked),
+          Travel: Boolean(dom.interestTravelCheckbox?.checked)
+        })
       });
       let data = null;
       try { data = await res.json(); } catch {}

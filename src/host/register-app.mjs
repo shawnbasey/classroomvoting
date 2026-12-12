@@ -115,13 +115,21 @@ export async function initRegisterApp(opts = {}) {
   }
 
   const search = globalThis.window?.location?.search || '';
-  const inviteParam = (new URLSearchParams(search).get('invite') || '').trim();
+  const searchParams = new URLSearchParams(search);
+  const inviteParam = (searchParams.get('invite') || '').trim();
+  const confirmedParam = (searchParams.get('confirmed') || '').trim();
   if (inviteParam) {
     dom.registerInviteGate.classList.add('hidden');
     await verifyInvite({ invite: inviteParam });
   } else {
     dom.registerInviteGate.classList.remove('hidden');
     dom.registerAccountFormWrap.classList.add('hidden');
+    if (confirmedParam === '1') {
+      setMsg(
+        dom.regConfirmedNotice,
+        "Email confirmed! Check your inbox for your 'Welcome to Show of Hands' email and click your personal registration link — or enter your email and 8-character Access Code below."
+      );
+    }
   }
 
   dom.btnVerifyCode.addEventListener('click', async () => {
