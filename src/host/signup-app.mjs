@@ -4,6 +4,7 @@ import { mountBugReporter } from '../shared/bug-reporter.mjs';
 import { buildSignupDom } from './signup-dom.mjs';
 
 const OAUTH_STORAGE_KEY = 'soh_oauth_signup';
+const OAUTH_MAX_AGE_MS = 15 * 60 * 1000;
 
 function setMsg(el, msg) {
   if (!el) return;
@@ -17,11 +18,14 @@ function isValidEmail(email) {
 
 function readAndClearOauthPrefs() {
   try {
-    const raw = globalThis.sessionStorage?.getItem?.(OAUTH_STORAGE_KEY);
+    const raw = globalThis.localStorage?.getItem?.(OAUTH_STORAGE_KEY) || globalThis.sessionStorage?.getItem?.(OAUTH_STORAGE_KEY);
+    globalThis.localStorage?.removeItem?.(OAUTH_STORAGE_KEY);
     globalThis.sessionStorage?.removeItem?.(OAUTH_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.ts && Date.now() - parsed.ts > OAUTH_MAX_AGE_MS) return null;
+    return parsed;
   } catch {
     return null;
   }
@@ -31,7 +35,9 @@ async function handleOauthSignupReturn({ sb, dom, seatStatus }) {
   const search = globalThis.window?.location?.search || '';
   const isOauthParam = new URLSearchParams(search).get('oauth') === '1';
   let hasStoredPrefs = false;
-  try { hasStoredPrefs = Boolean(globalThis.sessionStorage?.getItem?.(OAUTH_STORAGE_KEY)); } catch {}
+  try {
+    hasStoredPrefs = Boolean(globalThis.localStorage?.getItem?.(OAUTH_STORAGE_KEY) || globalThis.sessionStorage?.getItem?.(OAUTH_STORAGE_KEY));
+  } catch {}
   if ((!isOauthParam && !hasStoredPrefs) || !sb?.auth?.getSession) return;
 
   const sessionRes = await sb.auth.getSession();
@@ -117,12 +123,13 @@ export async function initSignupApp(opts = {}) {
       setMsg(dom.signupErrorMsg, 'Authentication service unavailable.');
       return;
     }
-    try {
-      globalThis.sessionStorage?.setItem?.(OAUTH_STORAGE_KEY, JSON.stringify({
-        AI: Boolean(dom.interestAiCheckbox?.checked),
-        Travel: Boolean(dom.interestTravelCheckbox?.checked)
-      }));
-    } catch {}
+    const serializedPrefs = JSON.stringify({
+      AI: Boolean(dom.interestAiCheckbox?.checked),
+      Travel: Boolean(dom.interestTravelCheckbox?.checked),
+      ts: Date.now()
+    });
+    try { globalThis.localStorage?.setItem?.(OAUTH_STORAGE_KEY, serializedPrefs); } catch {}
+    try { globalThis.sessionStorage?.setItem?.(OAUTH_STORAGE_KEY, serializedPrefs); } catch {}
     inFlight = true;
     dom.btnGoogleSignup.disabled = true;
     try {

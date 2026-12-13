@@ -56,7 +56,11 @@ function createOauthDomEnv(search = '') {
     location: { origin: 'https://www.saintfacetious.com', pathname: '/classroom/voting/signup', search, href: '', assign: (u) => { assignedUrls.push(u); } },
     reload: () => {}
   };
-  globalThis.localStorage = { getItem: (k) => lsStore.get(k) ?? null, setItem: (k, v) => lsStore.set(k, String(v)) };
+  globalThis.localStorage = {
+    getItem: (k) => lsStore.get(k) ?? null,
+    setItem: (k, v) => lsStore.set(k, String(v)),
+    removeItem: (k) => lsStore.delete(k)
+  };
   globalThis.sessionStorage = {
     getItem: (k) => ssStore.get(k) ?? null,
     setItem: (k, v) => ssStore.set(k, String(v)),
@@ -64,7 +68,7 @@ function createOauthDomEnv(search = '') {
   };
   globalThis.APP_CONFIG = { supabaseUrl: 'https://x.supabase.co', supabaseAnonKey: 'anon-key' };
   return {
-    root: body, assignedUrls, ssStore,
+    root: body, assignedUrls, lsStore, ssStore,
     restore: () => Object.entries(prev).forEach(([k, v]) => { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; })
   };
 }
@@ -108,9 +112,15 @@ test('Google OAuth signup redirects to /host, always calls /api/subscribe, and p
     assert.equal(oauthCalls.length, 1);
     assert.equal(oauthCalls[0].provider, 'google');
     assert.equal(oauthCalls[0].options.redirectTo, 'https://www.saintfacetious.com/classroom/voting/host');
-    assert.deepEqual(JSON.parse(env.ssStore.get('soh_oauth_signup')), { AI: true, Travel: false });
+    const savedLs = JSON.parse(env.lsStore.get('soh_oauth_signup'));
+    const savedSs = JSON.parse(env.ssStore.get('soh_oauth_signup'));
+    assert.equal(savedLs.AI, true);
+    assert.equal(savedLs.Travel, false);
+    assert.equal(typeof savedLs.ts, 'number');
+    assert.deepEqual(savedSs, savedLs);
 
-    // 2. Landing on /classroom/voting/host with soh_oauth_signup subscribes via /api/subscribe & shows #authStepNewsletter (even for admin)
+    // 2. Simulate COOP clearing sessionStorage across Google redirect; localStorage still survives on /host
+    env.ssStore.clear();
     currentSession = {
       access_token: 'jwt-google-admin',
       user: { email: 'facutsciam@gmail.com', user_metadata: { full_name: 'Shawn Admin' } }
@@ -120,7 +130,7 @@ test('Google OAuth signup redirects to /host, always calls /api/subscribe, and p
     const readyCalls = [];
     await resolveHostSession({ sb, rootEl: hostMount, onReady: (info) => readyCalls.push(info) });
 
-    assert.equal(env.ssStore.has('soh_oauth_signup'), false);
+    assert.equal(env.lsStore.has('soh_oauth_signup'), false);
     assert.equal(readyCalls.length, 0);
     assert.equal(fetchCalls.some((c) => c.url === '/api/classroom/teacher-access'), false);
     const hostSub = fetchCalls.find((c) => c.url === '/api/subscribe');
@@ -138,7 +148,48 @@ test('Google OAuth signup redirects to /host, always calls /api/subscribe, and p
     assert.equal(readyCalls.length, 1);
     assert.equal(readyCalls[0].email, 'facutsciam@gmail.com');
 
-    // 3. Direct ?oauth=1 hit on /signup also always calls /api/subscribe without skipping via teacher-access
+    // 3. Delayed OAuth exchange via onAuthStateChange preserves localStorage while getSession() is null, then subscribes once ready
+    fetchCalls.length = 0;
+    readyCalls.length = 0;
+    currentSession = null;
+    let authCb = null;
+    let unsubscribed = false;
+    env.lsStore.set('soh_oauth_signup', JSON.stringify({ AI: false, Travel: true, ts: Date.now() }));
+    const delayedSb = {
+      rpc: sb.rpc,
+      auth: {
+        getSession: async () => ({ data: { session: currentSession } }),
+        onAuthStateChange: (cb) => { authCb = cb; return { data: { subscription: { unsubscribe: () => { unsubscribed = true; } } } }; }
+      }
+    };
+    const delayedMount = document.createElement('div');
+    env.root.appendChild(delayedMount);
+    await resolveHostSession({ sb: delayedSb, rootEl: delayedMount, onReady: (info) => readyCalls.push(info) });
+    assert.equal(env.lsStore.has('soh_oauth_signup'), true);
+    assert.equal(typeof authCb, 'function');
+
+    await authCb('SIGNED_IN', { access_token: 'jwt-delayed', user: { email: 'delayed@school.edu', user_metadata: { name: 'Delayed Prof' } } });
+    assert.equal(unsubscribed, true);
+    assert.equal(env.lsStore.has('soh_oauth_signup'), false);
+    assert.equal(readyCalls.length, 0);
+    assert.deepEqual(fetchCalls.find((c) => c.url === '/api/subscribe').body, {
+      name: 'Delayed Prof', email: 'delayed@school.edu', hp: '', type: 'show-of-hands',
+      Releases: true, AI: false, Travel: true
+    });
+    assert.equal(delayedMount.querySelector('#authStepNewsletter').classList.contains('hidden'), false);
+
+    // 4. Stale (>15m) localStorage entry is ignored & removed; direct ?oauth=1 on /signup still calls /api/subscribe
+    fetchCalls.length = 0;
+    readyCalls.length = 0;
+    env.lsStore.set('soh_oauth_signup', JSON.stringify({ AI: true, Travel: true, ts: Date.now() - 16 * 60 * 1000 }));
+    currentSession = { access_token: 'jwt-stale', user: { email: 'facutsciam@gmail.com' } };
+    const staleMount = document.createElement('div');
+    env.root.appendChild(staleMount);
+    await resolveHostSession({ sb, rootEl: staleMount, onReady: (info) => readyCalls.push(info) });
+    assert.equal(env.lsStore.has('soh_oauth_signup'), false);
+    assert.equal(fetchCalls.some((c) => c.url === '/api/subscribe'), false);
+    assert.equal(readyCalls.length, 1);
+
     fetchCalls.length = 0;
     globalThis.window.location.search = '?oauth=1';
     const m2 = document.createElement('div');

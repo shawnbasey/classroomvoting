@@ -3,6 +3,9 @@ import { loadHostAccessKey } from '../shared/config-loader.mjs';
 import { deriveOwnerPinHash } from '../shared/crypto.mjs';
 import { buildHostAuthDom } from './host-auth-dom.mjs';
 
+const OAUTH_STORAGE_KEY = 'soh_oauth_signup';
+const OAUTH_MAX_AGE_MS = 15 * 60 * 1000;
+
 function setMsg(el, msg) {
   if (!el) return;
   el.textContent = msg || '';
@@ -160,51 +163,72 @@ export async function resolveHostSession({ sb, rootEl, onReady }) {
 
   dom.btnAuthSignOutStep.addEventListener('click', () => performHostSignOut(sb, 'supabase'));
 
+  async function consumeOauthSignupSession(session) {
+    const user = session?.user;
+    if (!session?.access_token || !user?.email) return false;
+    let raw = null;
+    try {
+      raw = globalThis.localStorage?.getItem?.(OAUTH_STORAGE_KEY) || globalThis.sessionStorage?.getItem?.(OAUTH_STORAGE_KEY);
+      if (!raw) return false;
+      globalThis.localStorage?.removeItem?.(OAUTH_STORAGE_KEY);
+      globalThis.sessionStorage?.removeItem?.(OAUTH_STORAGE_KEY);
+    } catch {
+      return false;
+    }
+    let saved = null;
+    try { saved = JSON.parse(raw); } catch {}
+    if (!saved || typeof saved !== 'object' || (saved.ts && Date.now() - saved.ts > OAUTH_MAX_AGE_MS)) return false;
+
+    const meta = user.user_metadata || {};
+    const googleName = String(meta.full_name || meta.name || user.email.split('@')[0] || 'Teacher').trim().slice(0, 120);
+    let statusMsg = "Check your email to confirm your Show of Hands access and receive your login link. If you can't find it, then check your spam.";
+    try {
+      const subRes = await fetch('/api/subscribe', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: googleName, email: user.email, hp: '', type: 'show-of-hands',
+          Releases: true, AI: Boolean(saved?.AI), Travel: Boolean(saved?.Travel)
+        })
+      });
+      const subData = await subRes.json().catch(() => null);
+      if (!subRes.ok || subData?.ok === false) {
+        setMsg(dom.newsletterErrorMsg, subData?.error || subData?.message || `Signup failed (${subRes.status}).`);
+      } else if (subData?.message) {
+        statusMsg = subData.message;
+      }
+    } catch (err) {
+      setMsg(dom.newsletterErrorMsg, err?.message || 'Unable to submit signup.');
+    }
+    dom.authStepSignin.classList.add('hidden');
+    dom.authStepNewsletter.classList.remove('hidden');
+    if (dom.newsletterInfoMsg) dom.newsletterInfoMsg.textContent = statusMsg;
+    return true;
+  }
+
+  let sessionHandled = false;
+  async function handleResolvedSession(session) {
+    if (sessionHandled || !session?.access_token) return;
+    sessionHandled = true;
+    activeAccessToken = session.access_token;
+    if (await consumeOauthSignupSession(session)) return;
+    try {
+      await exchangeAccessToken(session.access_token);
+    } catch (err) {
+      setMsg(dom.authErrorMsg, err?.message || 'Session expired. Please sign in again.');
+    }
+  }
+
   const { data: sessionRes } = await sb.auth.getSession();
   const initialSession = sessionRes?.session;
-  const initialToken = initialSession?.access_token;
-  if (initialToken) {
-    activeAccessToken = initialToken;
-    let oauthRaw = null;
-    try {
-      oauthRaw = globalThis.sessionStorage?.getItem?.('soh_oauth_signup');
-      if (oauthRaw) globalThis.sessionStorage?.removeItem?.('soh_oauth_signup');
-    } catch {}
-    if (oauthRaw && initialSession?.user?.email) {
-      let saved = null;
-      try { saved = JSON.parse(oauthRaw); } catch {}
-      const user = initialSession.user;
-      const meta = user.user_metadata || {};
-      const googleName = String(meta.full_name || meta.name || user.email.split('@')[0] || 'Teacher').trim().slice(0, 120);
-      let statusMsg = "Check your email to confirm your Show of Hands access and receive your login link. If you can't find it, then check your spam.";
-      try {
-        const subRes = await fetch('/api/subscribe', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: googleName, email: user.email, hp: '', type: 'show-of-hands',
-            Releases: true, AI: Boolean(saved?.AI), Travel: Boolean(saved?.Travel)
-          })
-        });
-        const subData = await subRes.json().catch(() => null);
-        if (!subRes.ok || subData?.ok === false) {
-          setMsg(dom.newsletterErrorMsg, subData?.error || subData?.message || `Signup failed (${subRes.status}).`);
-        } else if (subData?.message) {
-          statusMsg = subData.message;
-        }
-      } catch (err) {
-        setMsg(dom.newsletterErrorMsg, err?.message || 'Unable to submit signup.');
-      }
-      dom.authStepSignin.classList.add('hidden');
-      dom.authStepNewsletter.classList.remove('hidden');
-      if (dom.newsletterInfoMsg) dom.newsletterInfoMsg.textContent = statusMsg;
-    } else {
-      try {
-        await exchangeAccessToken(initialToken);
-      } catch (err) {
-        setMsg(dom.authErrorMsg, err?.message || 'Session expired. Please sign in again.');
-      }
-    }
+  if (initialSession?.access_token) {
+    await handleResolvedSession(initialSession);
+  } else if (typeof sb.auth.onAuthStateChange === 'function') {
+    const authSub = sb.auth.onAuthStateChange(async (_event, session) => {
+      if (!session?.access_token) return;
+      authSub?.data?.subscription?.unsubscribe?.();
+      await handleResolvedSession(session);
+    });
   }
 }
