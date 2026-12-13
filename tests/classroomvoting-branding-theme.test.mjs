@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildHostDom } from '../src/host/host-dom.mjs';
+import { renderQueueList } from '../src/host/host-mcq-roster.mjs';
 import { buildHostAuthDom } from '../src/host/host-auth-dom.mjs';
 import { buildStudentDom } from '../src/student/student-dom.mjs';
 import { buildAdminDom } from '../src/admin/admin-dom.mjs';
@@ -118,4 +119,35 @@ test('classroom-themes.css defines all 3 themes and classroom.css imports it', (
     assert.match(blockMatch[0], /--scrollbar-thumb:/);
     assert.match(blockMatch[0], /--scrollbar-thumb-hover:/);
   }
+});
+
+test('host sidebar cards are expandable <details> drawers with Class Rooms open by default and live queue count badge', () => {
+  const env = createThemeDomEnv();
+  try {
+    const mount = document.createElement('div');
+    const dom = buildHostDom(mount);
+    const sidebar = mount.querySelector('aside');
+    assert.equal(sidebar.children.length, 4);
+    for (const [card, expectedId, shouldBeOpen] of [
+      [dom.sessionCard, 'sessionCard', true],
+      [dom.setsCard, 'setsCard', false],
+      [dom.addQuestionCard, 'addQuestionCard', false],
+      [dom.queueCard, 'queueCard', false]
+    ]) {
+      assert.equal(card.tagName, 'DETAILS');
+      assert.equal(card.id, expectedId);
+      assert.ok(card.className.includes('sidebar-card'));
+      assert.equal(card.getAttribute('open'), shouldBeOpen ? '' : null);
+    }
+    assert.equal(dom.queueCountBadge.textContent, '0');
+    renderQueueList(
+      dom.queueList,
+      [{ id: 'q1', mode: '2d', prompt: 'One' }, { id: 'q2', mode: 'mcq', prompt: 'Two' }],
+      'q1',
+      new Map(),
+      () => {},
+      dom.queueCountBadge
+    );
+    assert.equal(dom.queueCountBadge.textContent, '2');
+  } finally { env.restore(); }
 });

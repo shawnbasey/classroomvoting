@@ -7,6 +7,7 @@ function el(tag, attrs = {}, children = []) {
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'className') node.className = v;
     else if (k === 'text') node.textContent = v;
+    else if (k === 'open') { if (v) { node.open = true; node.setAttribute('open', ''); } }
     else if (['id', 'type', 'placeholder', 'value', 'accept', 'rows'].includes(k)) node[k] = v;
     else node.setAttribute(k, v);
   }
@@ -14,6 +15,17 @@ function el(tag, attrs = {}, children = []) {
     if (child) node.appendChild(child);
   }
   return node;
+}
+
+function sidebarCard(id, title, bodyChildren, { open = false, badgeEl = null } = {}) {
+  return el('details', { id, className: 'card sidebar-card', open }, [
+    el('summary', { className: 'sidebar-summary' }, [
+      el('span', { className: 'sidebar-summary-title', text: title }),
+      badgeEl,
+      el('span', { className: 'sidebar-chevron', 'aria-hidden': 'true', text: '▾' })
+    ]),
+    el('div', { className: 'sidebar-card-body' }, bodyChildren)
+  ]);
 }
 
 export function buildHostDom(rootEl) {
@@ -55,15 +67,14 @@ export function buildHostDom(rootEl) {
   const btnNewSession = el('button', { id: 'btnNewSession', className: 'btn btn-primary', type: 'button', text: '+ Create Class Room' });
   const btnSignOut = el('button', { id: 'btnSignOut', className: 'btn btn-ghost', type: 'button', text: 'Sign Out' });
   const linkAdminConsole = el('a', { id: 'linkAdminConsole', className: 'btn btn-ghost hidden', href: '/classroom/admin', text: '⚙ Admin' });
-  const teacherEmailBadge = el('p', { id: 'teacherEmailBadge', className: 'helper-caption hidden', style: 'margin:0 0 6px;' });
+  const teacherEmailBadge = el('p', { id: 'teacherEmailBadge', className: 'helper-caption hidden', style: 'margin:0;' });
   const sessionError = el('p', { id: 'sessionError', className: 'error-text hidden' });
 
-  const sessionCard = el('section', { className: 'card' }, [
-    el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;' }, [
-      el('strong', { text: 'Class Rooms' }),
-      el('div', { style: 'display:flex;align-items:center;gap:4px;' }, [linkAdminConsole, btnSignOut])
+  const sessionCard = sidebarCard('sessionCard', 'Class Rooms', [
+    el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;' }, [
+      teacherEmailBadge,
+      el('div', { style: 'display:flex;align-items:center;gap:4px;margin-left:auto;' }, [linkAdminConsole, btnSignOut])
     ]),
-    teacherEmailBadge,
     el('div', { className: 'session-step' }, [
       recentRoomsSelect,
       el('div', { style: 'margin-top:6px;display:flex;gap:6px;' }, [resumeCodeInput, btnLoadSession])
@@ -73,7 +84,7 @@ export function buildHostDom(rootEl) {
       el('p', { className: 'helper-caption', text: 'Creates a reusable 4-letter QR room for a class section.' })
     ]),
     sessionError
-  ]);
+  ], { open: true });
 
   const questionSetsSelect = el('select', { id: 'questionSetsSelect' }, [
     el('option', { value: '', text: 'Loading saved question sets...' })
@@ -96,19 +107,16 @@ export function buildHostDom(rootEl) {
     csvStatus
   ]);
 
-  const setsCard = el('section', { id: 'setsCard', className: 'card' }, [
-    el('strong', { text: 'Question Sets (Library)' }),
-    el('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:6px;' }, [
-      questionSetsSelect,
-      el('div', { style: 'display:flex;gap:6px;' }, [btnLoadSet, btnDeleteSet]),
-      el('div', { style: 'margin-top:4px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;flex-direction:column;gap:6px;' }, [
-        setTitleInput,
-        btnSaveSet
-      ])
+  const setsCard = sidebarCard('setsCard', 'Question Sets (Library)', [
+    questionSetsSelect,
+    el('div', { style: 'display:flex;gap:6px;' }, [btnLoadSet, btnDeleteSet]),
+    el('div', { style: 'margin-top:4px;padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px;' }, [
+      setTitleInput,
+      btnSaveSet
     ]),
     setsStatus,
     csvDetails
-  ]);
+  ], { open: false });
 
   const qModeSelect = el('select', { id: 'qModeSelect' }, [
     el('option', { value: '2d', text: '2D Grid (X/Y)' }),
@@ -139,24 +147,22 @@ export function buildHostDom(rootEl) {
   const btnAddLaunch = el('button', { id: 'btnAddLaunch', className: 'btn btn-primary', type: 'button', text: 'Add & Launch' });
   const qFormError = el('p', { id: 'qFormError', className: 'error-text hidden' });
 
-  const addQuestionCard = el('section', { className: 'card' }, [
-    el('strong', { text: 'Add Question' }),
-    el('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:6px;' }, [qModeSelect, qPromptInput]),
+  const addQuestionCard = sidebarCard('addQuestionCard', 'Add Question', [
+    qModeSelect,
+    qPromptInput,
     q2dFields,
     qMcqFields,
-    el('div', { style: 'margin-top:8px;display:flex;gap:8px;' }, [btnSaveQueue, btnAddLaunch]),
+    el('div', { style: 'display:flex;gap:8px;' }, [btnSaveQueue, btnAddLaunch]),
     qFormError
-  ]);
+  ], { open: false });
 
   const btnClearQueue = el('button', { id: 'btnClearQueue', className: 'btn btn-ghost', type: 'button', text: 'Clear Queue' });
   const queueList = el('div', { id: 'queueList', className: 'queue-list' });
-  const queueCard = el('section', { className: 'card' }, [
-    el('div', { style: 'display:flex;justify-content:space-between;align-items:center;' }, [
-      el('strong', { text: 'Question Queue' }),
-      btnClearQueue
-    ]),
-    el('div', { style: 'margin-top:8px;' }, [queueList])
-  ]);
+  const queueCountBadge = el('span', { id: 'queueCountBadge', className: 'badge sidebar-count-badge', text: '0' });
+  const queueCard = sidebarCard('queueCard', 'Question Queue', [
+    el('div', { style: 'display:flex;justify-content:flex-end;' }, [btnClearQueue]),
+    queueList
+  ], { open: false, badgeEl: queueCountBadge });
 
   const sidebar = el('aside', { className: 'host-sidebar' }, [sessionCard, setsCard, addQuestionCard, queueCard]);
 
@@ -235,6 +241,7 @@ export function buildHostDom(rootEl) {
 
   return {
     themeSelect, hostRoomBadge, hostStatusBadge, hostCountBadge,
+    sessionCard, setsCard, addQuestionCard, queueCard, queueCountBadge,
     btnLobby, btnOpenVoting, btnReveal, btnPrevQ, btnNextQ, btnToggleQr, btnRoster, btnResetQuiz,
     btnNewSession, classTitleInput, recentRoomsSelect, resumeCodeInput, btnLoadSession, btnSignOut, linkAdminConsole, teacherEmailBadge, sessionError,
     setTitleInput, btnSaveSet, questionSetsSelect, btnLoadSet, btnDeleteSet, setsStatus,

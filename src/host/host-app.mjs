@@ -113,7 +113,7 @@ async function bootHostWorkspace({ mount, sb, authCtx, forceSimulation, forceX, 
     dom.qrFloating.classList.toggle('hidden', !state.qrVisible);
     if (state.qrVisible && renderQrToCanvas) renderQrToCanvas(dom.qrCanvas, joinUrl, { width: 150, margin: 1 });
     if (!dom.rosterModalBackdrop.classList.contains('hidden')) renderRoster();
-    renderQueueList(dom.queueList, state.questions, state.session.current_question_id, state.correctAnswersMap, (qId) => updateSessionState('VOTING', qId));
+    renderQueueList(dom.queueList, state.questions, state.session.current_question_id, state.correctAnswersMap, (qId) => updateSessionState('VOTING', qId), dom.queueCountBadge);
   }
 
   async function refreshAll() {

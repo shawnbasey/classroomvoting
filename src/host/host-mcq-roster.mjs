@@ -195,7 +195,8 @@ export function stepQuestion(questions, currentQuestionId, delta) {
   return questions[(idx + delta + questions.length) % questions.length];
 }
 
-export function renderQueueList(queueListEl, questions, currentQuestionId, correctAnswersMap, onSelect) {
+export function renderQueueList(queueListEl, questions, currentQuestionId, correctAnswersMap, onSelect, countBadgeEl = null) {
+  if (countBadgeEl) countBadgeEl.textContent = String(questions.length);
   queueListEl.replaceChildren();
   for (const [idx, q] of questions.entries()) {
     const btn = document.createElement('button');
