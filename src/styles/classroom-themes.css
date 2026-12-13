@@ -17,6 +17,11 @@
   --warn: #D97706;
   --sidebar-bg: #EFE5CE;
   --stage-bg: #FAF5E8;
+  color-scheme: light;
+  --scrollbar-track: #E8DEC6;
+  --scrollbar-thumb: #9A8C73;
+  --scrollbar-thumb-hover: #0D4CD8;
+  --scrollbar-thumb-active: #DF1F26;
 }
 
 :root[data-classroom-theme="risograph"] .card {
@@ -54,6 +59,11 @@
   --warn: #FACC15;
   --sidebar-bg: #141924;
   --stage-bg: #0C0F17;
+  color-scheme: dark;
+  --scrollbar-track: #11151E;
+  --scrollbar-thumb: #2C3B59;
+  --scrollbar-thumb-hover: #3B82F6;
+  --scrollbar-thumb-active: #FACC15;
 }
 
 :root[data-classroom-theme="chalkboard"] .pad-box {
@@ -80,6 +90,11 @@
   --warn: #D97706;
   --sidebar-bg: #F8FAFC;
   --stage-bg: #FFFFFF;
+  color-scheme: light;
+  --scrollbar-track: #E2E8F0;
+  --scrollbar-thumb: #7C93B6;
+  --scrollbar-thumb-hover: #0D4CD8;
+  --scrollbar-thumb-active: #E41920;
 }
 
 :root[data-classroom-theme="bauhaus"] .pad-box {

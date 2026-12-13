@@ -105,4 +105,17 @@ test('classroom-themes.css defines all 3 themes and classroom.css imports it', (
   }
   assert.match(hostCss, /var\(--sidebar-bg/);
   assert.match(hostCss, /var\(--stage-bg/);
+  assert.match(mainCss, /@supports not selector\(::-webkit-scrollbar\)/);
+  assert.match(mainCss, /::-webkit-scrollbar-thumb/);
+  for (const prop of ['--scrollbar-track:', '--scrollbar-thumb:', '--scrollbar-thumb-hover:']) {
+    assert.ok(mainCss.includes(prop), `classroom.css missing ${prop}`);
+  }
+  for (const t of ['risograph', 'chalkboard', 'bauhaus']) {
+    const blockMatch = themesCss.match(new RegExp(`:root\\[data-classroom-theme="${t}"\\]\\s*\\{[^}]+\\}`));
+    assert.ok(blockMatch, `Missing theme block for ${t}`);
+    assert.match(blockMatch[0], /color-scheme:/);
+    assert.match(blockMatch[0], /--scrollbar-track:/);
+    assert.match(blockMatch[0], /--scrollbar-thumb:/);
+    assert.match(blockMatch[0], /--scrollbar-thumb-hover:/);
+  }
 });
