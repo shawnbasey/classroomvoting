@@ -1,5 +1,5 @@
 /* Host View */
-.host-shell { display: grid; grid-template-rows: auto 1fr; height: 100vh; overflow: hidden; }
+.host-shell { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; overflow: hidden; }
 .host-topbar {
   display: flex;
   flex-wrap: wrap;
@@ -12,9 +12,11 @@
 }
 
 .host-topbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.host-body { display: grid; grid-template-columns: 330px 1fr; min-height: 0; }
+.host-body { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: 0; overflow: hidden; }
 .host-sidebar {
   overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
   padding: 14px;
   border-right: 1px solid var(--border);
   display: flex;
@@ -116,7 +118,7 @@
 
 @media (max-width: 900px) {
   .host-shell { height: auto; min-height: 100vh; overflow: visible; }
-  .host-body { grid-template-columns: 1fr; }
+  .host-body { grid-template-columns: 1fr; overflow: visible; }
   .host-sidebar { border-right: none; border-bottom: 1px solid var(--border); }
   .stage-canvas-wrap { min-height: 420px; }
 }
@@ -189,13 +191,14 @@
 .admin-header-row, .admin-header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .admin-table-wrap { overflow-x: auto; }
 
-.sidebar-card { padding: 0; overflow: hidden; }
+.sidebar-card { padding: 0; flex: 0 0 auto; }
 .sidebar-card > .sidebar-summary {
   list-style: none;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
+  border-radius: 13px;
   cursor: pointer;
   user-select: none;
   font-weight: 700;
@@ -208,5 +211,5 @@
 .sidebar-count-badge { font-size: 0.72rem; padding: 2px 8px; }
 .sidebar-chevron { font-size: 0.82rem; color: var(--muted); transition: transform 0.16s ease; transform: rotate(-90deg); }
 .sidebar-card[open] > .sidebar-summary .sidebar-chevron { transform: rotate(0deg); color: var(--accent); }
-.sidebar-card[open] > .sidebar-summary { border-bottom: 1px solid var(--border); }
+.sidebar-card[open] > .sidebar-summary { border-bottom: 1px solid var(--border); border-radius: 13px 13px 0 0; }
 .sidebar-card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; }

@@ -106,6 +106,11 @@ test('classroom-themes.css defines all 3 themes and classroom.css imports it', (
   }
   assert.match(hostCss, /var\(--sidebar-bg/);
   assert.match(hostCss, /var\(--stage-bg/);
+  assert.match(hostCss, /\.host-shell\s*\{[^}]*minmax\(0,\s*1fr\)/);
+  assert.match(hostCss, /\.host-sidebar\s*\{[^}]*overflow-y:\s*auto[^}]*min-height:\s*0/);
+  const sidebarCardBlock = hostCss.match(/\.sidebar-card\s*\{[^}]+\}/)?.[0] || '';
+  assert.match(sidebarCardBlock, /flex:\s*0 0 auto/);
+  assert.doesNotMatch(sidebarCardBlock, /overflow:\s*hidden/);
   assert.match(mainCss, /@supports not selector\(::-webkit-scrollbar\)/);
   assert.match(mainCss, /::-webkit-scrollbar-thumb/);
   for (const prop of ['--scrollbar-track:', '--scrollbar-thumb:', '--scrollbar-thumb-hover:']) {
